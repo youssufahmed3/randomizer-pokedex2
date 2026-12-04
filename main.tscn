@@ -1,369 +1,556 @@
-[gd_scene load_steps=13 format=3 uid="uid://rj7xjbvomao1"]
+[gd_scene format=3 uid="uid://rj7xjbvomao1"]
 
 [ext_resource type="Script" uid="uid://dlfsjy8pmmb5a" path="res://main.gd" id="1_0xm2m"]
-[ext_resource type="FontFile" uid="uid://f1wq1nfd60uv" path="res://m5x7.ttf" id="1_ig7tw"]
-[ext_resource type="Texture2D" uid="uid://c8gvapwb045v5" path="res://absol.png" id="3_h2yge"]
+[ext_resource type="Texture2D" uid="uid://c2behugjcugl7" path="res://Type Images/1.png" id="2_82xsv"]
+[ext_resource type="Texture2D" uid="uid://b7cs6umkrd7i7" path="res://Type Images/2.png" id="3_getpj"]
+[ext_resource type="Texture2D" uid="uid://cp5xejmfnfm6x" path="res://Type Images/3.png" id="4_ryguw"]
+[ext_resource type="Texture2D" uid="uid://doi1aau6ro3l0" path="res://Type Images/4.png" id="5_d13ii"]
+[ext_resource type="Texture2D" uid="uid://dws0rsrcaun0i" path="res://Type Images/5.png" id="6_1u8w0"]
+[ext_resource type="Texture2D" uid="uid://cnkeuqs2f2g5k" path="res://Type Images/6.png" id="7_0odxb"]
+[ext_resource type="Texture2D" uid="uid://b5bgb6aiw1pq1" path="res://Type Images/7.png" id="8_lswn8"]
+[ext_resource type="Texture2D" uid="uid://c65xk34734ovr" path="res://Type Images/8.png" id="9_a6jrf"]
+[ext_resource type="Texture2D" uid="uid://ct7ea6qugy4pb" path="res://Type Images/9.png" id="10_xuqvo"]
+[ext_resource type="Texture2D" uid="uid://dgoyajs1k83lj" path="res://Type Images/10.png" id="11_qsp4k"]
+[ext_resource type="Texture2D" uid="uid://cww16sasyynnp" path="res://Type Images/11.png" id="12_kq58d"]
+[ext_resource type="Texture2D" uid="uid://50o484vt6127" path="res://Type Images/12.png" id="13_seu75"]
+[ext_resource type="Texture2D" uid="uid://b5uwhyfp25qrl" path="res://Type Images/13.png" id="14_htxhm"]
+[ext_resource type="Texture2D" uid="uid://0l3kgpcjhhfn" path="res://Type Images/14.png" id="15_jq2sk"]
+[ext_resource type="Texture2D" uid="uid://cepmrj2f56hfd" path="res://Type Images/15.png" id="16_4k2k6"]
+[ext_resource type="Texture2D" uid="uid://mn0253hpkdrn" path="res://Type Images/16.png" id="17_0rl1p"]
+[ext_resource type="Texture2D" uid="uid://dmsfsro4f15w1" path="res://Type Images/17.png" id="18_ok6jj"]
 
-[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_h2yge"]
-bg_color = Color(0.1882353, 0.18431373, 0.16470589, 1)
+[sub_resource type="ButtonGroup" id="ButtonGroup_tabs"]
 
-[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_4c57u"]
-bg_color = Color(0.1251151, 0.1633972, 0.12636474, 1)
-
-[sub_resource type="StyleBoxEmpty" id="StyleBoxEmpty_h2yge"]
-
-[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_1bvp3"]
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_hp"]
 bg_color = Color(0.5568628, 0.84313726, 0.29411766, 1)
+corner_radius_top_left = 3
+corner_radius_top_right = 3
+corner_radius_bottom_right = 3
+corner_radius_bottom_left = 3
 
-[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_lquwl"]
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_atk"]
 bg_color = Color(0.8980392, 0.79607844, 0.3019608, 1)
+corner_radius_top_left = 3
+corner_radius_top_right = 3
+corner_radius_bottom_right = 3
+corner_radius_bottom_left = 3
 
-[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_7mycd"]
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_def"]
 bg_color = Color(0.8156863, 0.41960785, 0.1882353, 1)
+corner_radius_top_left = 3
+corner_radius_top_right = 3
+corner_radius_bottom_right = 3
+corner_radius_bottom_left = 3
 
-[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_272bh"]
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_spa"]
 bg_color = Color(0.42745098, 0.75686276, 0.9254902, 1)
+corner_radius_top_left = 3
+corner_radius_top_right = 3
+corner_radius_bottom_right = 3
+corner_radius_bottom_left = 3
 
-[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_5vw27"]
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_spd"]
 bg_color = Color(0.3529412, 0.43137255, 0.8392157, 1)
+corner_radius_top_left = 3
+corner_radius_top_right = 3
+corner_radius_bottom_right = 3
+corner_radius_bottom_left = 3
 
-[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_kek77"]
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_spe"]
 bg_color = Color(0.7411765, 0.23137255, 0.654902, 1)
+corner_radius_top_left = 3
+corner_radius_top_right = 3
+corner_radius_bottom_right = 3
+corner_radius_bottom_left = 3
 
-[node name="Main" type="Node2D"]
+[node name="Main" type="Node2D" unique_id=1327473301]
 script = ExtResource("1_0xm2m")
+pokemonTypeImages = Array[Texture2D]([ExtResource("2_82xsv"), ExtResource("3_getpj"), ExtResource("4_ryguw"), ExtResource("5_d13ii"), ExtResource("6_1u8w0"), ExtResource("7_0odxb"), ExtResource("8_lswn8"), ExtResource("9_a6jrf"), ExtResource("10_xuqvo"), ExtResource("11_qsp4k"), ExtResource("12_kq58d"), ExtResource("13_seu75"), ExtResource("14_htxhm"), ExtResource("15_jq2sk"), ExtResource("16_4k2k6"), ExtResource("17_0rl1p"), ExtResource("18_ok6jj")])
 
-[node name="ColorRect" type="ColorRect" parent="."]
-offset_right = 601.0
-offset_bottom = 99.0
-color = Color(0.10880131, 0.18067473, 0.35337195, 1)
-
-[node name="ColorRect2" type="ColorRect" parent="."]
-offset_top = 92.0
-offset_right = 601.0
-offset_bottom = 538.0
-color = Color(0.18807155, 0.18411666, 0.16673112, 1)
-
-[node name="ColorRect3" type="ColorRect" parent="."]
-offset_left = -1.0
-offset_top = 538.0
+[node name="Background" type="ColorRect" parent="." unique_id=929321996]
 offset_right = 600.0
-offset_bottom = 801.0
-color = Color(0.14031541, 0.13714147, 0.12444819, 1)
+offset_bottom = 800.0
+color = Color(0.07058824, 0.078431375, 0.09411765, 1)
 
-[node name="LoadButton" type="Button" parent="."]
-offset_left = 7.0
-offset_top = 8.0
-offset_right = 339.49997
-offset_bottom = 132.99998
-scale = Vector2(0.4, 0.4)
-theme_override_fonts/font = ExtResource("1_ig7tw")
-theme_override_font_sizes/font_size = 64
+[node name="TopBar" type="ColorRect" parent="." unique_id=1995003520]
+offset_right = 600.0
+offset_bottom = 76.0
+color = Color(0.09411765, 0.105882354, 0.1254902, 1)
+
+[node name="TopBarDivider" type="ColorRect" parent="." unique_id=516766581]
+offset_top = 76.0
+offset_right = 600.0
+offset_bottom = 77.0
+color = Color(0.18, 0.204, 0.239, 1)
+
+[node name="LoadButton" type="Button" parent="." unique_id=748994782]
+offset_left = 12.0
+offset_top = 12.0
+offset_right = 136.0
+offset_bottom = 50.0
+focus_mode = 0
 text = "LOAD LOG"
 
-[node name="PokemonButton" type="Button" parent="."]
-offset_left = 10.0
-offset_top = 63.999996
-offset_right = 449.99997
-offset_bottom = 134.00002
-scale = Vector2(0.4, 0.4)
-theme_override_fonts/font = ExtResource("1_ig7tw")
-theme_override_font_sizes/font_size = 64
-theme_override_styles/normal = SubResource("StyleBoxFlat_h2yge")
-text = "POKEMON"
+[node name="RomButton" type="Button" parent="." unique_id=748994790]
+offset_left = 144.0
+offset_top = 12.0
+offset_right = 268.0
+offset_bottom = 50.0
+focus_mode = 0
+text = "LOAD ROM"
 
-[node name="LearnsetButton" type="Button" parent="."]
-offset_left = 195.99998
-offset_top = 63.999996
-offset_right = 635.99994
-offset_bottom = 134.00002
-scale = Vector2(0.4, 0.4)
-theme_override_fonts/font = ExtResource("1_ig7tw")
-theme_override_font_sizes/font_size = 64
-theme_override_styles/normal = SubResource("StyleBoxFlat_4c57u")
-text = "LEARNSET"
-
-[node name="FileDialog" type="FileDialog" parent="."]
-oversampling_override = 1.0
-use_native_dialog = true
-
-[node name="FilePathLabel" type="Label" parent="."]
-offset_left = 153.0
-offset_top = 10.0
-offset_right = 876.33325
-offset_bottom = 176.66667
-scale = Vector2(0.3, 0.3)
-theme_override_fonts/font = ExtResource("1_ig7tw")
-theme_override_font_sizes/font_size = 64
-text = "sdasdasda"
-autowrap_mode = 1
-
-[node name="Sprite2D" type="Sprite2D" parent="."]
-position = Vector2(136, 372)
-scale = Vector2(2.5, 2.5)
-texture = ExtResource("3_h2yge")
-
-[node name="TypeLabel" type="Label" parent="."]
-offset_left = 18.0
-offset_top = 155.0
-offset_right = 954.6666
-offset_bottom = 231.66669
-scale = Vector2(0.6, 0.6)
-theme_override_fonts/font = ExtResource("1_ig7tw")
-theme_override_font_sizes/font_size = 64
-horizontal_alignment = 1
-
-[node name="AbilityLabel" type="Label" parent="."]
-offset_left = 17.0
-offset_top = 100.0
-offset_right = 953.6667
-offset_bottom = 176.66669
-scale = Vector2(0.6, 0.6)
-theme_override_fonts/font = ExtResource("1_ig7tw")
-theme_override_font_sizes/font_size = 64
-horizontal_alignment = 1
-
-[node name="HPLabel" type="Label" parent="."]
-offset_left = 274.0
-offset_top = 463.00003
-offset_right = 355.6667
-offset_bottom = 523.0
-scale = Vector2(0.6, 0.6)
-theme_override_fonts/font = ExtResource("1_ig7tw")
-theme_override_font_sizes/font_size = 64
-text = "100"
-horizontal_alignment = 1
-
-[node name="AttackLabel" type="Label" parent="."]
-offset_left = 328.0
-offset_top = 463.00003
-offset_right = 409.6667
-offset_bottom = 523.0
-scale = Vector2(0.6, 0.6)
-theme_override_fonts/font = ExtResource("1_ig7tw")
-theme_override_font_sizes/font_size = 64
-text = "100"
-horizontal_alignment = 1
-
-[node name="DefenseLabel" type="Label" parent="."]
-offset_left = 380.0
-offset_top = 463.00003
-offset_right = 461.6667
-offset_bottom = 523.0
-scale = Vector2(0.6, 0.6)
-theme_override_fonts/font = ExtResource("1_ig7tw")
-theme_override_font_sizes/font_size = 64
-text = "100"
-horizontal_alignment = 1
-
-[node name="SpAttackLabel" type="Label" parent="."]
-offset_left = 433.0
-offset_top = 463.0
-offset_right = 514.6667
-offset_bottom = 523.0
-scale = Vector2(0.6, 0.6)
-theme_override_fonts/font = ExtResource("1_ig7tw")
-theme_override_font_sizes/font_size = 64
-text = "100"
-horizontal_alignment = 1
-
-[node name="SpDefenseLabel" type="Label" parent="."]
-offset_left = 487.0
-offset_top = 463.0
-offset_right = 568.6667
-offset_bottom = 523.0
-scale = Vector2(0.6, 0.6)
-theme_override_fonts/font = ExtResource("1_ig7tw")
-theme_override_font_sizes/font_size = 64
-text = "100"
-horizontal_alignment = 1
-
-[node name="SpeedLabel" type="Label" parent="."]
-offset_left = 539.0
-offset_top = 463.0
-offset_right = 620.6667
-offset_bottom = 523.0
-scale = Vector2(0.6, 0.6)
-theme_override_fonts/font = ExtResource("1_ig7tw")
-theme_override_font_sizes/font_size = 64
-text = "100"
-horizontal_alignment = 1
-
-[node name="HTTPRequest" type="HTTPRequest" parent="."]
-
-[node name="ProgressBar" type="ProgressBar" parent="."]
-offset_left = 285.0
-offset_top = 227.0
-offset_right = 312.0
-offset_bottom = 461.0
-theme_override_styles/background = SubResource("StyleBoxEmpty_h2yge")
-theme_override_styles/fill = SubResource("StyleBoxFlat_1bvp3")
-max_value = 255.0
-value = 100.0
-fill_mode = 3
-show_percentage = false
-
-[node name="ProgressBar2" type="ProgressBar" parent="."]
-offset_left = 338.0
-offset_top = 227.0
-offset_right = 365.0
-offset_bottom = 461.0
-theme_override_styles/background = SubResource("StyleBoxEmpty_h2yge")
-theme_override_styles/fill = SubResource("StyleBoxFlat_lquwl")
-max_value = 255.0
-value = 100.0
-fill_mode = 3
-show_percentage = false
-
-[node name="ProgressBar3" type="ProgressBar" parent="."]
-offset_left = 391.0
-offset_top = 227.0
-offset_right = 418.0
-offset_bottom = 461.0
-theme_override_styles/background = SubResource("StyleBoxEmpty_h2yge")
-theme_override_styles/fill = SubResource("StyleBoxFlat_7mycd")
-max_value = 255.0
-value = 100.0
-fill_mode = 3
-show_percentage = false
-
-[node name="ProgressBar4" type="ProgressBar" parent="."]
-offset_left = 443.0
-offset_top = 227.0
-offset_right = 470.0
-offset_bottom = 461.0
-theme_override_styles/background = SubResource("StyleBoxEmpty_h2yge")
-theme_override_styles/fill = SubResource("StyleBoxFlat_272bh")
-max_value = 255.0
-value = 100.0
-fill_mode = 3
-show_percentage = false
-
-[node name="ProgressBar5" type="ProgressBar" parent="."]
-offset_left = 497.0
-offset_top = 227.0
-offset_right = 524.0
-offset_bottom = 461.0
-theme_override_styles/background = SubResource("StyleBoxEmpty_h2yge")
-theme_override_styles/fill = SubResource("StyleBoxFlat_5vw27")
-max_value = 255.0
-value = 100.0
-fill_mode = 3
-show_percentage = false
-
-[node name="ProgressBar6" type="ProgressBar" parent="."]
-offset_left = 548.0
-offset_top = 227.0
-offset_right = 575.0
-offset_bottom = 461.0
-theme_override_styles/background = SubResource("StyleBoxEmpty_h2yge")
-theme_override_styles/fill = SubResource("StyleBoxFlat_kek77")
-max_value = 255.0
-value = 100.0
-fill_mode = 3
-show_percentage = false
-
-[node name="HPLabel2" type="Label" parent="."]
-offset_left = 281.0
-offset_top = 492.0
-offset_right = 362.6667
-offset_bottom = 552.0
-scale = Vector2(0.4, 0.4)
-theme_override_fonts/font = ExtResource("1_ig7tw")
-theme_override_font_sizes/font_size = 64
-text = "HP"
-horizontal_alignment = 1
-
-[node name="AttackLabel2" type="Label" parent="."]
-offset_left = 335.0
-offset_top = 492.0
-offset_right = 416.6667
-offset_bottom = 552.0
-scale = Vector2(0.4, 0.4)
-theme_override_fonts/font = ExtResource("1_ig7tw")
-theme_override_font_sizes/font_size = 64
-text = "Atk"
-horizontal_alignment = 1
-
-[node name="DefenseLabel2" type="Label" parent="."]
-offset_left = 389.0
-offset_top = 492.0
-offset_right = 470.6667
-offset_bottom = 552.0
-scale = Vector2(0.4, 0.4)
-theme_override_fonts/font = ExtResource("1_ig7tw")
-theme_override_font_sizes/font_size = 64
-text = "Def"
-horizontal_alignment = 1
-
-[node name="SpAttackLabel2" type="Label" parent="."]
-offset_left = 436.0
-offset_top = 492.0
-offset_right = 548.0
-offset_bottom = 552.0
-scale = Vector2(0.4, 0.4)
-theme_override_fonts/font = ExtResource("1_ig7tw")
-theme_override_font_sizes/font_size = 64
-text = "SpAtk"
-horizontal_alignment = 1
-
-[node name="SpDefenseLabel2" type="Label" parent="."]
-offset_left = 489.0
-offset_top = 492.0
-offset_right = 605.0
-offset_bottom = 552.0
-scale = Vector2(0.4, 0.4)
-theme_override_fonts/font = ExtResource("1_ig7tw")
-theme_override_font_sizes/font_size = 64
-text = "SpDef"
-horizontal_alignment = 1
-
-[node name="SpeedLabel2" type="Label" parent="."]
-offset_left = 547.0
-offset_top = 492.0
-offset_right = 628.6667
-offset_bottom = 552.0
-scale = Vector2(0.4, 0.4)
-theme_override_fonts/font = ExtResource("1_ig7tw")
-theme_override_font_sizes/font_size = 64
-text = "Spd"
-horizontal_alignment = 1
-
-[node name="LearnsetScreen" type="Node2D" parent="."]
-
-[node name="ColorRect4" type="ColorRect" parent="LearnsetScreen"]
-offset_top = 92.0
-offset_right = 601.0
-offset_bottom = 538.0
-color = Color(0.1254902, 0.16470589, 0.1254902, 1)
-
-[node name="SearchLineEdit" type="TextEdit" parent="."]
-offset_left = 381.0
-offset_top = 11.0
-offset_right = 801.0
-offset_bottom = 93.0
-scale = Vector2(0.5, 0.5)
-theme_override_fonts/font = ExtResource("1_ig7tw")
-theme_override_font_sizes/font_size = 64
-placeholder_text = "Search...."
+[node name="SearchLineEdit" type="TextEdit" parent="." unique_id=946862370]
+offset_left = 276.0
+offset_top = 12.0
+offset_right = 544.0
+offset_bottom = 50.0
+placeholder_text = "Search Pokemon..."
 context_menu_enabled = false
 emoji_menu_enabled = false
 deselect_on_focus_loss_enabled = false
+scroll_fit_content_height = true
 
-[node name="SearchResultsList" type="ItemList" parent="."]
-offset_left = 386.0
-offset_top = 51.0
-offset_right = 886.0
-offset_bottom = 114.0
-scale = Vector2(0.4, 0.4)
-theme_override_fonts/font = ExtResource("1_ig7tw")
-theme_override_font_sizes/font_size = 64
-max_text_lines = 5
-auto_height = true
-item_count = 1
-item_0/text = "s"
+[node name="FilterButton" type="Button" parent="." unique_id=946862377]
+offset_left = 550.0
+offset_top = 12.0
+offset_right = 588.0
+offset_bottom = 50.0
+focus_mode = 0
+icon_alignment = 1
+
+[node name="FilePathLabel" type="OptionButton" parent="." unique_id=2107831887]
+offset_left = 10.0
+offset_top = 52.0
+offset_right = 588.0
+offset_bottom = 74.0
+focus_mode = 0
+theme_type_variation = &"StatusPicker"
+text = "No log loaded"
+text_overrun_behavior = 3
+fit_to_longest_item = false
+
+[node name="NameLabel" type="RichTextLabel" parent="." unique_id=1406639187]
+offset_left = 12.0
+offset_top = 84.0
+offset_right = 380.0
+offset_bottom = 128.0
+mouse_filter = 2
+bbcode_enabled = true
+scroll_active = false
+autowrap_mode = 0
+vertical_alignment = 2
+
+[node name="TypeSolo" type="Sprite2D" parent="." unique_id=1523783834]
+visible = false
+position = Vector2(540, 108)
+scale = Vector2(3, 3)
+texture = ExtResource("2_82xsv")
+
+[node name="TypeDual" type="Sprite2D" parent="." unique_id=1196681574]
+visible = false
+position = Vector2(436, 108)
+scale = Vector2(3, 3)
+texture = ExtResource("2_82xsv")
+
+[node name="TypeDual2" type="Sprite2D" parent="." unique_id=1212696086]
+visible = false
+position = Vector2(540, 108)
+scale = Vector2(3, 3)
+texture = ExtResource("2_82xsv")
+
+[node name="TabDivider" type="ColorRect" parent="." unique_id=1782360913]
+offset_top = 175.0
+offset_right = 600.0
+offset_bottom = 176.0
+color = Color(0.18, 0.204, 0.239, 1)
+
+[node name="PreviewButton" type="Button" parent="." unique_id=1640620595]
+offset_left = 12.0
+offset_top = 138.0
+offset_right = 152.0
+offset_bottom = 176.0
+focus_mode = 0
+theme_type_variation = &"TabButton"
+toggle_mode = true
+button_pressed = true
+button_group = SubResource("ButtonGroup_tabs")
+text = "OVERVIEW"
+
+[node name="LearnsetButton" type="Button" parent="." unique_id=977949961]
+offset_left = 156.0
+offset_top = 138.0
+offset_right = 296.0
+offset_bottom = 176.0
+focus_mode = 0
+theme_type_variation = &"TabButton"
+toggle_mode = true
+button_group = SubResource("ButtonGroup_tabs")
+text = "LEARNSET"
+
+[node name="TrainersButton" type="Button" parent="." unique_id=977949971]
+offset_left = 300.0
+offset_top = 138.0
+offset_right = 440.0
+offset_bottom = 176.0
+focus_mode = 0
+theme_type_variation = &"TabButton"
+toggle_mode = true
+button_group = SubResource("ButtonGroup_tabs")
+text = "TRAINERS"
+
+[node name="RoutesButton" type="Button" parent="." unique_id=977949981]
+offset_left = 444.0
+offset_top = 138.0
+offset_right = 584.0
+offset_bottom = 176.0
+focus_mode = 0
+theme_type_variation = &"TabButton"
+toggle_mode = true
+button_group = SubResource("ButtonGroup_tabs")
+text = "ROUTES"
+
+[node name="PokePreviewScreen" type="Node2D" parent="." unique_id=1803663261]
+
+[node name="AbilityCaption" type="Label" parent="PokePreviewScreen" unique_id=1156208861]
+offset_left = 14.0
+offset_top = 188.0
+offset_right = 200.0
+offset_bottom = 206.0
+theme_type_variation = &"DimLabel"
+text = "ABILITIES  -  CLICK FOR DETAILS"
+
+[node name="AbilityList" type="HBoxContainer" parent="PokePreviewScreen" unique_id=2131875434]
+offset_left = 12.0
+offset_top = 206.0
+offset_right = 588.0
+offset_bottom = 236.0
+theme_override_constants/separation = 8
+
+[node name="SpriteFrame" type="Panel" parent="PokePreviewScreen" unique_id=1331322273]
+offset_left = 12.0
+offset_top = 244.0
+offset_right = 228.0
+offset_bottom = 460.0
+theme_type_variation = &"InsetPanel"
+
+[node name="Sprite2D" type="Sprite2D" parent="PokePreviewScreen" unique_id=462549429]
+position = Vector2(120, 352)
+scale = Vector2(2, 2)
+
+[node name="ShinyButton" type="Button" parent="PokePreviewScreen" unique_id=462549431]
+visible = false
+offset_left = 150.0
+offset_top = 424.0
+offset_right = 222.0
+offset_bottom = 454.0
+focus_mode = 0
+theme_type_variation = &"ChipButton"
+toggle_mode = true
+text = "SHINY"
+
+[node name="StatsCard" type="Panel" parent="PokePreviewScreen" unique_id=1707531924]
+offset_left = 240.0
+offset_top = 244.0
+offset_right = 588.0
+offset_bottom = 460.0
+
+[node name="HPLabel2" type="Label" parent="PokePreviewScreen" unique_id=879895231]
+offset_left = 254.0
+offset_top = 252.0
+offset_right = 310.0
+offset_bottom = 280.0
+theme_type_variation = &"DimLabel"
+theme_override_font_sizes/font_size = 32
+text = "HP"
+vertical_alignment = 1
+
+[node name="HPLabel" type="Label" parent="PokePreviewScreen" unique_id=1303924335]
+offset_left = 306.0
+offset_top = 252.0
+offset_right = 350.0
+offset_bottom = 280.0
+text = "0"
+horizontal_alignment = 2
+vertical_alignment = 1
+
+[node name="ProgressBar" type="ProgressBar" parent="PokePreviewScreen" unique_id=1095193884]
+offset_left = 362.0
+offset_top = 260.0
+offset_right = 576.0
+offset_bottom = 272.0
+theme_override_styles/fill = SubResource("StyleBoxFlat_hp")
+max_value = 255.0
+show_percentage = false
+
+[node name="AttackLabel2" type="Label" parent="PokePreviewScreen" unique_id=815742338]
+offset_left = 254.0
+offset_top = 280.0
+offset_right = 310.0
+offset_bottom = 308.0
+theme_type_variation = &"DimLabel"
+theme_override_font_sizes/font_size = 32
+text = "ATK"
+vertical_alignment = 1
+
+[node name="AttackLabel" type="Label" parent="PokePreviewScreen" unique_id=62529883]
+offset_left = 306.0
+offset_top = 280.0
+offset_right = 350.0
+offset_bottom = 308.0
+text = "0"
+horizontal_alignment = 2
+vertical_alignment = 1
+
+[node name="ProgressBar2" type="ProgressBar" parent="PokePreviewScreen" unique_id=1678650092]
+offset_left = 362.0
+offset_top = 288.0
+offset_right = 576.0
+offset_bottom = 300.0
+theme_override_styles/fill = SubResource("StyleBoxFlat_atk")
+max_value = 255.0
+show_percentage = false
+
+[node name="DefenseLabel2" type="Label" parent="PokePreviewScreen" unique_id=659087414]
+offset_left = 254.0
+offset_top = 308.0
+offset_right = 310.0
+offset_bottom = 336.0
+theme_type_variation = &"DimLabel"
+theme_override_font_sizes/font_size = 32
+text = "DEF"
+vertical_alignment = 1
+
+[node name="DefenseLabel" type="Label" parent="PokePreviewScreen" unique_id=1852070375]
+offset_left = 306.0
+offset_top = 308.0
+offset_right = 350.0
+offset_bottom = 336.0
+text = "0"
+horizontal_alignment = 2
+vertical_alignment = 1
+
+[node name="ProgressBar3" type="ProgressBar" parent="PokePreviewScreen" unique_id=1797954985]
+offset_left = 362.0
+offset_top = 316.0
+offset_right = 576.0
+offset_bottom = 328.0
+theme_override_styles/fill = SubResource("StyleBoxFlat_def")
+max_value = 255.0
+show_percentage = false
+
+[node name="SpAttackLabel2" type="Label" parent="PokePreviewScreen" unique_id=2057214782]
+offset_left = 254.0
+offset_top = 336.0
+offset_right = 310.0
+offset_bottom = 364.0
+theme_type_variation = &"DimLabel"
+theme_override_font_sizes/font_size = 32
+text = "SPA"
+vertical_alignment = 1
+
+[node name="SpAttackLabel" type="Label" parent="PokePreviewScreen" unique_id=1887486380]
+offset_left = 306.0
+offset_top = 336.0
+offset_right = 350.0
+offset_bottom = 364.0
+text = "0"
+horizontal_alignment = 2
+vertical_alignment = 1
+
+[node name="ProgressBar4" type="ProgressBar" parent="PokePreviewScreen" unique_id=304991480]
+offset_left = 362.0
+offset_top = 344.0
+offset_right = 576.0
+offset_bottom = 356.0
+theme_override_styles/fill = SubResource("StyleBoxFlat_spa")
+max_value = 255.0
+show_percentage = false
+
+[node name="SpDefenseLabel2" type="Label" parent="PokePreviewScreen" unique_id=1609857192]
+offset_left = 254.0
+offset_top = 364.0
+offset_right = 310.0
+offset_bottom = 392.0
+theme_type_variation = &"DimLabel"
+theme_override_font_sizes/font_size = 32
+text = "SPD"
+vertical_alignment = 1
+
+[node name="SpDefenseLabel" type="Label" parent="PokePreviewScreen" unique_id=1017979333]
+offset_left = 306.0
+offset_top = 364.0
+offset_right = 350.0
+offset_bottom = 392.0
+text = "0"
+horizontal_alignment = 2
+vertical_alignment = 1
+
+[node name="ProgressBar5" type="ProgressBar" parent="PokePreviewScreen" unique_id=2124818919]
+offset_left = 362.0
+offset_top = 372.0
+offset_right = 576.0
+offset_bottom = 384.0
+theme_override_styles/fill = SubResource("StyleBoxFlat_spd")
+max_value = 255.0
+show_percentage = false
+
+[node name="SpeedLabel2" type="Label" parent="PokePreviewScreen" unique_id=511432850]
+offset_left = 254.0
+offset_top = 392.0
+offset_right = 310.0
+offset_bottom = 420.0
+theme_type_variation = &"DimLabel"
+theme_override_font_sizes/font_size = 32
+text = "SPE"
+vertical_alignment = 1
+
+[node name="SpeedLabel" type="Label" parent="PokePreviewScreen" unique_id=1409876694]
+offset_left = 306.0
+offset_top = 392.0
+offset_right = 350.0
+offset_bottom = 420.0
+text = "0"
+horizontal_alignment = 2
+vertical_alignment = 1
+
+[node name="ProgressBar6" type="ProgressBar" parent="PokePreviewScreen" unique_id=700554974]
+offset_left = 362.0
+offset_top = 400.0
+offset_right = 576.0
+offset_bottom = 412.0
+theme_override_styles/fill = SubResource("StyleBoxFlat_spe")
+max_value = 255.0
+show_percentage = false
+
+[node name="StatsDivider" type="ColorRect" parent="PokePreviewScreen" unique_id=1311806272]
+offset_left = 252.0
+offset_top = 424.0
+offset_right = 576.0
+offset_bottom = 425.0
+color = Color(0.18, 0.204, 0.239, 1)
+
+[node name="BSTLabel2" type="Label" parent="PokePreviewScreen" unique_id=2087478841]
+offset_left = 254.0
+offset_top = 426.0
+offset_right = 310.0
+offset_bottom = 454.0
+theme_type_variation = &"HeaderLabel"
+text = "BST"
+vertical_alignment = 1
+
+[node name="BSTLabel" type="Label" parent="PokePreviewScreen" unique_id=2115361456]
+offset_left = 306.0
+offset_top = 426.0
+offset_right = 350.0
+offset_bottom = 454.0
+theme_type_variation = &"HeaderLabel"
+text = "0"
+horizontal_alignment = 2
+vertical_alignment = 1
+
+[node name="EvolutionCard" type="Panel" parent="PokePreviewScreen" unique_id=1733046190]
+offset_left = 12.0
+offset_top = 472.0
+offset_right = 248.0
+offset_bottom = 788.0
+
+[node name="InfoLabel" type="RichTextLabel" parent="PokePreviewScreen" unique_id=1733046185]
+offset_left = 24.0
+offset_top = 478.0
+offset_right = 240.0
+offset_bottom = 782.0
+bbcode_enabled = true
+
+[node name="WildCard" type="Panel" parent="PokePreviewScreen" unique_id=1960482337]
+offset_left = 256.0
+offset_top = 472.0
+offset_right = 588.0
+offset_bottom = 788.0
+
+[node name="WildTitle" type="Label" parent="PokePreviewScreen" unique_id=622819431]
+offset_left = 268.0
+offset_top = 478.0
+offset_right = 576.0
+offset_bottom = 506.0
+theme_type_variation = &"HeaderLabel"
+text = "WILD LOCATIONS"
+vertical_alignment = 1
+
+[node name="WildTree" type="Tree" parent="PokePreviewScreen" unique_id=1185390624]
+offset_left = 262.0
+offset_top = 510.0
+offset_right = 582.0
+offset_bottom = 782.0
+columns = 2
+hide_root = true
+select_mode = 1
+
+[node name="LearnsetScreen" type="Node2D" parent="." unique_id=1255373361]
+visible = false
+
+[node name="LearnsetCard" type="Panel" parent="LearnsetScreen" unique_id=1525316362]
+offset_left = 12.0
+offset_top = 188.0
+offset_right = 588.0
+offset_bottom = 572.0
+
+[node name="LearnsetTree" type="Tree" parent="LearnsetScreen" unique_id=902614871]
+offset_left = 16.0
+offset_top = 192.0
+offset_right = 584.0
+offset_bottom = 568.0
+columns = 7
+column_titles_visible = true
+hide_root = true
+select_mode = 1
+
+[node name="MoveDetailCard" type="Panel" parent="LearnsetScreen" unique_id=1418207733]
+offset_left = 12.0
+offset_top = 580.0
+offset_right = 588.0
+offset_bottom = 788.0
+theme_type_variation = &"InsetPanel"
+
+[node name="MoveDetail" type="RichTextLabel" parent="LearnsetScreen" unique_id=1349920517]
+offset_left = 24.0
+offset_top = 586.0
+offset_right = 576.0
+offset_bottom = 782.0
+bbcode_enabled = true
+
+[node name="SearchResultsList" type="ItemList" parent="." unique_id=1810928979]
+visible = false
+offset_left = 276.0
+offset_top = 54.0
+offset_right = 588.0
+offset_bottom = 254.0
+focus_mode = 0
+
+[node name="AbilityPopup" type="PopupPanel" parent="." unique_id=1590672218]
+size = Vector2i(380, 100)
+
+[node name="AbilityPopupText" type="RichTextLabel" parent="AbilityPopup" unique_id=744915302]
+custom_minimum_size = Vector2(356, 0)
+offset_left = 12.0
+offset_top = 6.0
+offset_right = 368.0
+offset_bottom = 94.0
+bbcode_enabled = true
+fit_content = true
+scroll_active = false
+
+[node name="FileDialog" type="FileDialog" parent="." unique_id=1883790605]
+oversampling_override = 1.0
+use_native_dialog = true
+
+[node name="HTTPRequest" type="HTTPRequest" parent="." unique_id=1230063395]
 
 [connection signal="pressed" from="LoadButton" to="." method="_on_LoadButton_pressed"]
-[connection signal="pressed" from="PokemonButton" to="." method="_on_pokemon_button_pressed"]
+[connection signal="pressed" from="FilterButton" to="." method="_on_FilterButton_pressed"]
+[connection signal="pressed" from="RomButton" to="." method="_on_RomButton_pressed"]
+[connection signal="toggled" from="PokePreviewScreen/ShinyButton" to="." method="_on_ShinyButton_toggled"]
 [connection signal="pressed" from="LearnsetButton" to="." method="_on_learnset_button_pressed"]
+[connection signal="pressed" from="TrainersButton" to="." method="_on_trainers_button_pressed"]
+[connection signal="pressed" from="RoutesButton" to="." method="_on_routes_button_pressed"]
+[connection signal="pressed" from="PreviewButton" to="." method="_on_preview_button_pressed"]
 [connection signal="file_selected" from="FileDialog" to="." method="_on_FileDialog_file_selected"]

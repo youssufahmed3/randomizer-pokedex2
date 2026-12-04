@@ -1,3 +1,19 @@
 # Godot 4+ specific ignores
 .godot/
 /android/
+
+# Exported builds
+*.exe
+*.pck
+*.zip
+*.x86_64
+*.dmg
+
+# ROMs (copyrighted, and large)
+*.nds
+*.gba
+*.gbc
+*.gb
+
+# Editor temp files
+*.tmp
