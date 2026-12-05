@@ -14,6 +14,7 @@ func _initialize():
 	for file in logs:
 		_test_log("res://" + file)
 	_test_item_data()
+	_test_pkm_decoder()
 	print("FAILED (%d checks)" % _failures if _failures > 0 else "ALL PASSED")
 	quit(1 if _failures > 0 else 0)
 
@@ -88,3 +89,18 @@ func _test_item_file(file: String, ball_slots: int, hidden_slots: int):
 	_check(balls > ball_slots * 0.8 and hidden > hidden_slots * 0.8, "field item counts (%d balls, %d hidden)" % [balls, hidden])
 	_check(noted > (balls + hidden) * 0.9, "most field items have a walkthrough note (%d of %d)" % [noted, balls + hidden])
 	print("  %d locations, %d item balls, %d hidden items, %d with notes" % [data.locations.size(), balls, hidden, noted])
+
+# One SoulSilver party slot as DeSmuME's RAM holds it (encrypted, 236 bytes): a Lv13 Starly.
+const PARTY_SLOT_HEX = "5729dcae00002d739ba4412ab6d42ba65f640c1cfbde179fe81ba2bb9cfb6bfa6419d3e32d8da5e95c1e05c90b63a5568014c220d03ca19e5007aaaf3919d566bc1c4ad91454cd474badbd5869977913ab786bf7071c8c9c0e216fb92c500746baf9f52939f8b5adb68a8f8abab0914bfbb6eca9a9f4fcddad6f44d8e45f28eeeb240231d8ebc2a7a098b729fc51f1e02501d00476b74fc3c93ba5188dcaffbeef571ac4eb2b08fd49c9c23ff778ae7b0e1238432dc97761d0d43aea14f0242803dff7dc3cc9b81699a743561b0ffef543c78d50573cc1d0984788cd46791f7320659566e20977e888889a22"
+
+func _test_pkm_decoder():
+	print("pkm decoder")
+	var raw = PARTY_SLOT_HEX.hex_decode()
+	var mon = PkmDecoder.decode(raw, 4)
+	_check(mon.get("species", 0) == 396, "party slot decodes to Starly (got %s)" % mon.get("species"))
+	_check(mon.get("level", 0) == 13, "party level is 13")
+	_check(mon.get("moves", []).size() == 4, "four moves")
+	_check(mon.get("hp", 0) == 42 and mon.get("max_hp", 0) == 42, "HP 42/42")
+	_check(mon.get("met_location", 0) == 180, "met location is Route 32 (got %s)" % mon.get("met_location"))
+	raw[20] ^= 0xFF # One flipped byte: the checksum no longer matches
+	_check(PkmDecoder.decode(raw, 4).is_empty(), "corrupt data is rejected")

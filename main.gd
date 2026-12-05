@@ -30,31 +30,37 @@ var trades = []
 var tm_moves = {}   # "TM01" -> move name
 var shop_items = {} # "ITEM" -> [shop names]
 var generation = 4  # Of the loaded log's game (type chart rules)
-var _tm_by_move = {} # normalized move -> "TM01"
+var tm_by_move = {} # normalized move -> "TM01"
 
 # Encounter tracker for the loaded run: area id -> {status: caught/dead/missed, pokemon}
 var tracker = {}
 var _tracker_path = ""
 var _tracker_by_pokemon = {} # POKEMON KEY -> status
 
+# Palette (matches theme.tres)
 const COLOR_CAUGHT = Color(0.55, 0.85, 0.45)
 const COLOR_DEAD = Color(0.9, 0.45, 0.4)
-const COLOR_UP = Color(0.55, 0.85, 0.45)
-const COLOR_DOWN = Color(0.9, 0.45, 0.4)
+const COLOR_STAB = Color(0.898, 0.796, 0.302) # gold accent
+const COLOR_DIM = Color(0.541, 0.565, 0.6)
 
+# Screens and panels, each in its own script
 var trainer_screen: TrainerScreen
 var route_screen: RouteScreen
+var item_screen: ItemScreen
+var nuzlocke_screen: NuzlockeScreen
+var search_filters := SearchFilters.new()
+var learnset_panel := LearnsetPanel.new()
+var overview_panel := OverviewPanel.new()
+var session := SessionStore.new()
 var current_tab = "overview"
 
-const SETTINGS_PATH = "user://settings.cfg"
-var _settings = ConfigFile.new()
+# Kept for the tests and tools that look at these directly
+var filters: Dictionary:
+	get: return search_filters.filters
+var filter_popup: PopupPanel:
+	get: return search_filters.popup
 
-const VANILLA_STATS_PATH = "res://vanilla_stats.json"
-var _vanilla_stats = null
-var _stat_delta_labels = []
-var _bst_delta_label: Label
-var _was_types_label: Label
-# Type name -> 2x nearest-neighbour type icon for the learnset Tree (built lazily).
+# Type name -> 2x nearest-neighbour type icon for Trees and rich text (built lazily).
 var _scaled_type_icons = {}
 const POKEMON_SPRITE_BASE_URL = "https://img.pokemondb.net/sprites/black-white/normal/"
 
@@ -78,14 +84,6 @@ const MAX_BASE_STAT = 255
 @onready var soloType = $TypeSolo
 @onready var dualType = $TypeDual
 @onready var dualType2 = $TypeDual2
-@onready var ability_list = $PokePreviewScreen/AbilityList
-@onready var ability_popup = $AbilityPopup
-@onready var ability_popup_text = $AbilityPopup/AbilityPopupText
-
-# Ability effect text (PokeAPI short effects), keyed by normalized name ("keeneye").
-# Abilities keep their names in UPR logs; only which Pokémon gets which ability is randomized.
-const ABILITY_DESCRIPTIONS_PATH = "res://ability_descriptions.json"
-var ability_descriptions = {}
 
 # Search dropdown: at most this many rows tall, then it scrolls.
 const RESULTS_MAX_ROWS = 6
@@ -112,20 +110,13 @@ var _loaded_log_summary = ""
 @onready var learnset_tree = $LearnsetScreen/LearnsetTree
 @onready var move_detail = $LearnsetScreen/MoveDetail
 
-# Effect text per move index (PokeAPI short effects, Gen 1-9), bundled so it works offline.
-# Keyed by move NUMBER, not name, so randomized move names still find the right effect.
-const MOVE_DESCRIPTIONS_PATH = "res://move_descriptions.json"
-var move_descriptions = {} # "7" -> {name, desc}
-var _move_desc_by_name = {} # normalized name ("thunderpunch") -> desc; fallback when a log has no Move Data numbers
-
 # National dex number -> pokedex key, for base formes.
 var dex_to_key = {}
-var _parser: LogParser # The parse of the loaded log (log_parser.gd)
+var parser: LogParser # The parse of the loaded log (log_parser.gd)
 
 # Optional ROM: front sprites + (randomized) palettes read from the Gen 4 .nds file itself.
 var rom_sprites := RomSprites.new()
 var version_group := "" # PokeAPI version group id from the log ("9" = Platinum)
-var item_screen: ItemScreen
 var rom_dialog: FileDialog
 var _rom_summary = ""
 
@@ -134,28 +125,6 @@ var _rom_summary = ""
 var runs = [] # [{log, rom, manual}]
 var current_run = -1
 var _starting_up = false
-
-@onready var info_label = $PokePreviewScreen/InfoLabel
-@onready var wild_title = $PokePreviewScreen/WildTitle
-@onready var wild_tree = $PokePreviewScreen/WildTree
-
-enum LearnCol { LV, MOVE, TYPE, CAT, POW, ACC, PP }
-const LEARNSET_COLUMNS = [
-	# [title, min width, expand]. Fixed columns are sized for m5x7 @ 32px. LV holds "TM01"
-	# (52px) plus the child-row indent; MOVE keeps ~210px, enough for 15-character randomized
-	# names like "Wrench Uppercut" (~175px).
-	["LV", 72, false], ["MOVE", 0, true], ["TYPE", 70, false],
-	["CAT", 52, false], ["POW", 46, false], ["ACC", 46, false], ["PP", 36, false],
-]
-# Palette (matches theme.tres)
-const COLOR_STAB = Color(0.898, 0.796, 0.302) # gold accent
-const COLOR_HEADER_BG = Color(0.145, 0.165, 0.196) # raised
-const COLOR_DIM = Color(0.541, 0.565, 0.6)
-const CATEGORY_COLORS = {
-	"PHYSICAL": Color(0.902, 0.494, 0.267),
-	"SPECIAL": Color(0.427, 0.757, 0.925),
-	"STATUS": Color(0.541, 0.565, 0.6),
-}
 
 # Temporary targets for lerping (used in _process)
 var target_stats: Dictionary = {
@@ -179,20 +148,15 @@ func _ready():
 	
 	# Set initial progress bar ranges (Min is 0, Max is MAX_BASE_STAT)
 	_setup_progress_bars()
-	_load_move_descriptions()
-	_load_ability_descriptions()
-	_setup_learnset_tree()
-	_setup_wild_tree()
-	_build_filter_panel()
-	_load_settings()
-	if not _restore_window():
+	learnset_panel.setup(self, learnset_tree, move_detail)
+	overview_panel.setup(self)
+	search_filters.setup(self)
+	session.setup(self)
+	if not session.restore_window():
 		_fit_window_to_screen()
 	_build_extra_screens()
 	get_viewport().size_changed.connect(_fit_layout_to_window)
 	_fit_layout_to_window()
-	_build_vanilla_labels()
-	info_label.meta_clicked.connect(_on_meta_clicked)
-	move_detail.meta_clicked.connect(_on_meta_clicked)
 
 	# 1. Configure the FileDialog
 	file_dialog.filters = ["*.log;Nuzlocke Log Files"]
@@ -236,7 +200,7 @@ func _ready():
 
 	# 6. Reopen the last session (or the newest randomizer log next to the app, if a new run appeared).
 	_starting_up = true
-	_restore_session()
+	session.restore_session()
 	_starting_up = false
 
 # Called every frame to smooth the progress bar movement
@@ -276,7 +240,7 @@ func set_is_log_loaded(value):
 		print("Log data successfully loaded into randomized_pokedex.")
 		# Enable the search bar once the data is ready
 		search_line_edit.editable = true
-		_update_search_placeholder()
+		search_filters.update_placeholder()
 
 	else:
 		search_line_edit.editable = false
@@ -310,18 +274,18 @@ func read_log_file(path: String):
 	if file:
 		var content = file.get_as_text().replace("\r", "")
 		file.close()
-		_parser = LogParser.new()
-		_parser.move_descriptions = move_descriptions
-		_parser.parse(content)
-		randomized_pokedex = _parser.randomized_pokedex
-		dex_to_key = _parser.dex_to_key
-		move_data = _parser.move_data
-		learnsets = _parser.learnsets
-		evolutions = _parser.evolutions
-		evolves_from = _parser.evolves_from
-		evolution_methods = _parser.evolution_methods
-		wild_locations = _parser.wild_locations
-		wild_areas = _parser.wild_areas
+		parser = LogParser.new()
+		parser.move_descriptions = learnset_panel.move_descriptions
+		parser.parse(content)
+		randomized_pokedex = parser.randomized_pokedex
+		dex_to_key = parser.dex_to_key
+		move_data = parser.move_data
+		learnsets = parser.learnsets
+		evolutions = parser.evolutions
+		evolves_from = parser.evolves_from
+		evolution_methods = parser.evolution_methods
+		wild_locations = parser.wild_locations
+		wild_areas = parser.wild_areas
 		_parse_extra_sections(content)
 		_load_tracker(path, content)
 
@@ -336,13 +300,14 @@ func read_log_file(path: String):
 		# Use set_is_log_loaded to trigger UI updates
 		self.is_log_loaded = true
 		update_pokemon_ui({}) # Clear any Pokémon from a previously loaded log
-		update_learnset_ui("")
-		update_info_panel("")
-		_rebuild_filter_index()
-		_apply_filters()
+		learnset_panel.show_pokemon("")
+		overview_panel.show_pokemon("")
+		search_filters.rebuild_index()
+		search_filters.apply()
 		trainer_screen.refresh()
 		route_screen.refresh()
 		item_screen.refresh()
+		nuzlocke_screen.refresh()
 		
 		# --- CRITICAL: Call the search update NOW after data is confirmed loaded ---
 		update_search_results("")
@@ -382,7 +347,7 @@ func _input(event):
 	var focus = get_viewport().gui_get_focus_owner()
 	if focus is LineEdit or focus is TextEdit or event.is_command_or_control_pressed() or event.alt_pressed:
 		return
-	var tab = {KEY_1: "overview", KEY_2: "learnset", KEY_3: "trainers", KEY_4: "routes", KEY_5: "items"}.get(event.keycode, "")
+	var tab = {KEY_1: "overview", KEY_2: "learnset", KEY_3: "trainers", KEY_4: "routes", KEY_5: "items", KEY_6: "nuzlocke"}.get(event.keycode, "")
 	if not tab.is_empty():
 		get_viewport().set_input_as_handled()
 		_show_tab(tab)
@@ -416,10 +381,10 @@ func update_search_results(search_term: String):
 	
 	results_list.clear() # Clear old results
 	
-	if results.is_empty() and (not search_term.strip_edges().is_empty() or _active_filter_count() > 0):
+	if results.is_empty() and (not search_term.strip_edges().is_empty() or search_filters.active_count() > 0):
 		# Add a visual indicator if no results are found (not clickable)
 		var message = "No match for '%s'" % search_term.strip_edges()
-		if _active_filter_count() > 0:
+		if search_filters.active_count() > 0:
 			message = "No Pokemon match these filters" if search_term.strip_edges().is_empty() else message + " with these filters"
 		var idx = results_list.add_item(message)
 		results_list.set_item_selectable(idx, false)
@@ -454,361 +419,25 @@ func search_pokemon(search_term: String) -> Array:
 		
 	# --- Explicitly handle empty search term (working for initial load) ---
 	for pname in randomized_pokedex.keys():
-		if (term_lower.is_empty() or pname.to_lower().find(term_lower) != -1) and _passes_filters(pname):
+		if (term_lower.is_empty() or pname.to_lower().find(term_lower) != -1) and search_filters.passes(pname):
 			results.append(pname)
 			
 	results.sort()
 	return results
-	
 
-# ==============================================================================
-# 3b. SEARCH FILTERS (type, ability, learns move, BST, wild, fully evolved)
-# ==============================================================================
-
-const TYPE_NAMES = ["Normal", "Fighting", "Flying", "Poison", "Ground", "Rock", "Bug", "Ghost", "Steel",
-	"Fire", "Water", "Grass", "Electric", "Psychic", "Ice", "Dragon", "Dark", "Fairy"]
-const FILTER_PANEL_WIDTH = 390
-const LEARN_METHODS = [["level", "LEVEL UP"], ["tm", "TM/HM"], ["tutor", "TUTOR"], ["egg", "EGG"]]
-
-var filters = {}
-var filter_popup: PopupPanel
-var _filter_ui = {}
-var _move_names = {}       # normalized -> display name, every move any Pokemon in this log can learn
-var _learn_index = {}      # POKEMON KEY -> {"level": {normalized move: true}, "tm": ..., "tutor": ..., "egg": ...}
-var _move_filter_resolved = "" # normalized name of the move the move filter resolved to
-var _move_learners = {}    # normalized move -> [POKEMON KEY, ...] (any learn method)
-
-func _default_filters() -> Dictionary:
-	return {"type_a": "", "type_b": "", "ability": "", "move": "", "methods": ["level"],
-		"bst_min": -1, "bst_max": -1, "wild": false, "final": false}
-
-func _active_filter_count() -> int:
-	if filters.is_empty():
-		return 0
-	var n = 0
-	for key in ["type_a", "type_b", "ability", "move"]:
-		if not filters[key].is_empty(): n += 1
-	if filters.bst_min >= 0: n += 1
-	if filters.bst_max >= 0: n += 1
-	if filters.wild: n += 1
-	if filters.final: n += 1
-	return n
-
-func _passes_filters(key: String) -> bool:
-	if _active_filter_count() == 0:
-		return true
-	var p: Dictionary = randomized_pokedex[key]
-	var types = [p.type1.to_upper(), p.type2.to_upper()]
-	for type_key in ["type_a", "type_b"]:
-		if not filters[type_key].is_empty() and not types.has(filters[type_key]):
-			return false
-	if filters.bst_min >= 0 and p.total < filters.bst_min:
-		return false
-	if filters.bst_max >= 0 and p.total > filters.bst_max:
-		return false
-	if filters.wild and wild_locations.get(key, []).is_empty():
-		return false
-	if filters.final and not evolutions.get(key, []).is_empty():
-		return false
-	if not filters.ability.is_empty():
-		var wanted = _normalize_move_name(filters.ability)
-		if not p.abilities.any(func(a): return _normalize_move_name(a.name).contains(wanted)):
-			return false
-	if not filters.move.is_empty():
-		if _move_filter_resolved.is_empty():
-			return false # Typed a move that nobody in this log learns
-		var learned: Dictionary = _learn_index.get(key, {})
-		var methods: Array = filters.methods if not filters.methods.is_empty() else LEARN_METHODS.map(func(m): return m[0])
-		if not methods.any(func(m): return learned.get(m, {}).has(_move_filter_resolved)):
-			return false
-	return true
-
-# Precomputes normalized move names per Pokemon so filtering stays instant while typing.
-func _rebuild_filter_index():
-	_move_names = {}
-	_learn_index = {}
-	_move_learners = {}
-	for key in learnsets:
-		var ls: Dictionary = learnsets[key]
-		var entry = {
-			"level": ls.level.map(func(e): return e.move),
-			"tm": ls.tm.map(func(e): return e.move),
-			"tutor": ls.tutor,
-			"egg": ls.egg,
-		}
-		var index = {}
-		for method in entry:
-			var moves_set = {}
-			for move_name in entry[method]:
-				var norm = _normalize_move_name(move_name)
-				moves_set[norm] = true
-				if not _move_learners.has(norm):
-					_move_learners[norm] = []
-				if not _move_learners[norm].has(key):
-					_move_learners[norm].append(key)
-				if not _move_names.has(norm):
-					_move_names[norm] = move_name
-			index[method] = moves_set
-		_learn_index[key] = index
-
-# "thunderb" -> "thunderbolt"; exact names win, then the alphabetically first name starting with the text.
-func _resolve_move(text: String) -> String:
-	var norm = _normalize_move_name(text)
-	if norm.is_empty():
-		return ""
-	if _move_names.has(norm):
-		return norm
-	var best = ""
-	for candidate in _move_names:
-		if candidate.begins_with(norm) and (best.is_empty() or _move_names[candidate] < _move_names[best]):
-			best = candidate
-	return best
-
-func _build_filter_panel():
-	filters = _default_filters()
-	var filter_button: Button = $FilterButton
-	filter_button.icon = _make_funnel_icon()
-
-	filter_popup = PopupPanel.new()
-	add_child(filter_popup)
-	filter_popup.popup_hide.connect(_on_filter_popup_hide)
-	var margin = MarginContainer.new()
-	for side in ["left", "right", "top", "bottom"]:
-		margin.add_theme_constant_override("margin_" + side, 6)
-	filter_popup.add_child(margin)
-	var box = VBoxContainer.new()
-	box.custom_minimum_size.x = FILTER_PANEL_WIDTH - 42 # minus panel + margin padding
-	box.add_theme_constant_override("separation", 4)
-	margin.add_child(box)
-
-	var head = HBoxContainer.new()
-	box.add_child(head)
-	var title = Label.new()
-	title.text = "FILTERS"
-	title.theme_type_variation = &"HeaderLabel"
-	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	head.add_child(title)
-	var clear = _filter_chip("CLEAR", false)
-	clear.toggle_mode = false
-	clear.pressed.connect(_clear_filters)
-	head.add_child(clear)
-
-	box.add_child(_filter_caption("TYPE"))
-	var type_row = HBoxContainer.new()
-	box.add_child(type_row)
-	for type_key in ["type_a", "type_b"]:
-		var picker = OptionButton.new()
-		picker.focus_mode = Control.FOCUS_NONE
-		picker.fit_to_longest_item = false
-		picker.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		picker.add_item("Any type")
-		for type_name in TYPE_NAMES:
-			picker.add_item(type_name)
-		picker.item_selected.connect(func(i):
-			filters[type_key] = "" if i == 0 else TYPE_NAMES[i - 1].to_upper()
-			_apply_filters())
-		type_row.add_child(picker)
-		_filter_ui[type_key] = picker
-
-	box.add_child(_filter_caption("ABILITY"))
-	var ability_edit = _filter_line_edit("Any ability")
-	ability_edit.text_changed.connect(func(t):
-		filters.ability = t.strip_edges()
-		_apply_filters())
-	box.add_child(ability_edit)
-	_filter_ui.ability = ability_edit
-
-	box.add_child(_filter_caption("LEARNS MOVE"))
-	var move_edit = _filter_line_edit("Any move")
-	move_edit.text_changed.connect(func(t):
-		filters.move = t.strip_edges()
-		_apply_filters())
-	box.add_child(move_edit)
-	_filter_ui.move = move_edit
-	var move_hint = Label.new()
-	move_hint.theme_type_variation = &"DimLabel"
-	box.add_child(move_hint)
-	_filter_ui.move_hint = move_hint
-	var method_row = HBoxContainer.new()
-	method_row.add_theme_constant_override("separation", 4)
-	box.add_child(method_row)
-	for method in LEARN_METHODS:
-		var chip = _filter_chip(method[1], filters.methods.has(method[0]))
-		chip.toggled.connect(func(on):
-			if on and not filters.methods.has(method[0]):
-				filters.methods.append(method[0])
-			elif not on:
-				filters.methods.erase(method[0])
-			_apply_filters())
-		method_row.add_child(chip)
-		_filter_ui["method_" + method[0]] = chip
-
-	box.add_child(_filter_caption("BASE STAT TOTAL"))
-	var bst_row = HBoxContainer.new()
-	box.add_child(bst_row)
-	for bound in [["bst_min", "Min"], ["bst_max", "Max"]]:
-		var edit = _filter_line_edit(bound[1])
-		edit.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		edit.max_length = 4
-		edit.text_changed.connect(func(t):
-			var digits = ""
-			for c in t:
-				if c >= "0" and c <= "9": digits += c
-			if digits != t: # Numbers only
-				edit.text = digits
-				edit.caret_column = digits.length()
-			filters[bound[0]] = int(digits) if not digits.is_empty() else -1
-			_apply_filters())
-		bst_row.add_child(edit)
-		_filter_ui[bound[0]] = edit
-		if bound[0] == "bst_min":
-			var to_label = Label.new()
-			to_label.text = "to"
-			to_label.theme_type_variation = &"DimLabel"
-			to_label.add_theme_font_size_override("font_size", 32)
-			bst_row.add_child(to_label)
-
-	box.add_child(_filter_caption("OTHER"))
-	var other_row = HBoxContainer.new()
-	other_row.add_theme_constant_override("separation", 4)
-	box.add_child(other_row)
-	for flag in [["wild", "FOUND IN WILD"], ["final", "FULLY EVOLVED"]]:
-		var chip = _filter_chip(flag[1], false)
-		chip.toggled.connect(func(on):
-			filters[flag[0]] = on
-			_apply_filters())
-		other_row.add_child(chip)
-		_filter_ui[flag[0]] = chip
-
-	var spacer = Control.new()
-	spacer.custom_minimum_size.y = 4
-	box.add_child(spacer)
-	var count = Label.new()
-	count.theme_type_variation = &"DimLabel"
-	box.add_child(count)
-	_filter_ui.count = count
-	_apply_filters()
-
-func _filter_caption(text: String) -> Label:
-	var label = Label.new()
-	label.text = text
-	label.theme_type_variation = &"DimLabel"
-	return label
-
-func _filter_line_edit(placeholder: String) -> LineEdit:
-	var edit = LineEdit.new()
-	edit.placeholder_text = placeholder
-	edit.clear_button_enabled = true
-	edit.context_menu_enabled = false
-	edit.emoji_menu_enabled = false
-	edit.custom_minimum_size.y = 36
-	return edit
-
-func _filter_chip(text: String, pressed: bool) -> Button:
-	var chip = Button.new()
-	chip.text = text
-	chip.theme_type_variation = &"FilterChip"
-	chip.toggle_mode = true
-	chip.focus_mode = Control.FOCUS_NONE
-	chip.set_pressed_no_signal(pressed)
-	return chip
-
-# 11x10 pixel funnel, drawn at 2x to match the pixel font.
-func _make_funnel_icon() -> Texture2D:
-	var rows = [
-		"###########",
-		"###########",
-		".#########.",
-		"..#######..",
-		"...#####...",
-		"....###....",
-		"....###....",
-		"....###....",
-		"....###....",
-		"....##.....",
-	]
-	var img = Image.create(11, rows.size(), false, Image.FORMAT_RGBA8)
-	for y in rows.size():
-		for x in 11:
-			if rows[y][x] == "#":
-				img.set_pixel(x, y, Color.WHITE)
-	img.resize(22, rows.size() * 2, Image.INTERPOLATE_NEAREST)
-	return ImageTexture.create_from_image(img)
-
-func _on_FilterButton_pressed():
-	_set_results_visible(false)
-	filter_popup.reset_size()
-	var size = filter_popup.size
-	var button_rect = $FilterButton.get_global_rect()
-	var pos = Vector2i(int(button_rect.end.x) - size.x, int(button_rect.end.y) + 6)
-	pos.x = maxi(pos.x, 8)
-	filter_popup.popup(Rect2i(pos, size))
-
-func _on_filter_popup_hide():
-	# Show the filtered list right away
-	if is_log_loaded:
-		search_line_edit.call_deferred("grab_focus")
-
-func _clear_filters():
-	filters = _default_filters()
-	for type_key in ["type_a", "type_b"]:
-		_filter_ui[type_key].select(0)
-	for key in ["ability", "move", "bst_min", "bst_max"]:
-		_filter_ui[key].text = ""
-	for method in LEARN_METHODS:
-		_filter_ui["method_" + method[0]].set_pressed_no_signal(filters.methods.has(method[0]))
-	for flag in ["wild", "final"]:
-		_filter_ui[flag].set_pressed_no_signal(false)
-	_apply_filters()
-
-func _apply_filters():
-	if filters.is_empty():
-		return
-	_move_filter_resolved = _resolve_move(filters.move)
-	var dim = COLOR_DIM
-	if filters.move.is_empty():
-		_filter_ui.move_hint.text = "Type part of a move name"
-	elif _move_filter_resolved.is_empty():
-		_filter_ui.move_hint.text = "No Pokemon in this log learns '%s'" % filters.move
-		dim = Color(0.85, 0.45, 0.4)
-	else:
-		_filter_ui.move_hint.text = "Move: %s" % _move_names[_move_filter_resolved]
-		dim = COLOR_STAB
-	_filter_ui.move_hint.add_theme_color_override("font_color", dim)
-
-	var active = _active_filter_count()
-	var matching = 0
-	for key in randomized_pokedex:
-		if _passes_filters(key):
-			matching += 1
-	if randomized_pokedex.is_empty():
-		_filter_ui.count.text = "Load a log to filter Pokemon"
-	else:
-		_filter_ui.count.text = "%d of %d Pokemon match" % [matching, randomized_pokedex.size()] if active > 0 else "No filters set - showing all %d Pokemon" % randomized_pokedex.size()
-
-	var filter_button: Button = $FilterButton
-	for state in ["icon_normal_color", "icon_hover_color", "icon_pressed_color", "icon_focus_color"]:
-		if active > 0:
-			filter_button.add_theme_color_override(state, COLOR_STAB)
-		else:
-			filter_button.remove_theme_color_override(state)
-	_update_search_placeholder()
-
+# Re-runs the search (after filters or tracker colors change) without popping the dropdown open.
+func refresh_search_quietly():
 	_suppress_results_popup = not search_line_edit.has_focus()
 	update_search_results(search_line_edit.text)
 	_suppress_results_popup = false
 
-func _update_search_placeholder():
-	if not is_log_loaded:
-		return
-	var active = _active_filter_count()
-	if active == 0:
-		search_line_edit.placeholder_text = "Search Pokemon..."
-	else:
-		var count = 0
-		for key in randomized_pokedex:
-			if _passes_filters(key): count += 1
-		search_line_edit.placeholder_text = "Search %d filtered..." % count
+# Funnel button (connected in the scene)
+func _on_FilterButton_pressed():
+	search_filters.open()
+
+func _set_filters(saved: Dictionary):
+	search_filters.set_all(saved)
+	
 
 # ==============================================================================
 # WINDOW SIZE
@@ -839,7 +468,7 @@ func _fit_layout_to_window():
 		node.size.y = _design_rect(node).size.y + extra
 	for node in [$LearnsetScreen/MoveDetailCard, $LearnsetScreen/MoveDetail]:
 		node.position.y = _design_rect(node).position.y + extra
-	for screen in [trainer_screen, route_screen, item_screen]:
+	for screen in [trainer_screen, route_screen, item_screen, nuzlocke_screen]:
 		if screen:
 			screen.fit_height(extra)
 
@@ -888,8 +517,8 @@ func _show_pokemon(selected_name: String):
 		
 	# 4. Update the UI with the new stats and info
 	update_pokemon_ui(loaded_pokemon)
-	update_learnset_ui(selected_name)
-	update_info_panel(selected_name)
+	learnset_panel.show_pokemon(selected_name)
+	overview_panel.show_pokemon(selected_name)
 
 # --- NEW FUNCTION: The core logic to select the first item ---
 func _select_first_result():
@@ -939,8 +568,7 @@ func update_pokemon_ui(data: Dictionary):
 		if is_instance_valid(name_label):
 			var hint = "Search for a Pokemon" if is_log_loaded else "No log loaded"
 			name_label.text = "[font_size=48][color=#%s]%s[/color][/font_size]" % [COLOR_DIM.to_html(false), hint]
-		_set_ability_chips([])
-		_update_vanilla_deltas("")
+		overview_panel.show_header("")
 		if is_instance_valid(sprite): sprite.texture = null
 		
 		# Hide type sprites on clear
@@ -961,10 +589,9 @@ func update_pokemon_ui(data: Dictionary):
 	if is_instance_valid(name_label):
 		var dex: int = randomized_pokedex.get(data.name.to_upper(), {}).get("dex", 0)
 		name_label.text = "[font_size=48]%s[/font_size]  [color=#%s]#%03d[/color]" % [
-			_bbcode_escape(data.name), COLOR_DIM.to_html(false), dex]
+			bbcode_escape(data.name), COLOR_DIM.to_html(false), dex]
 	
-	_set_ability_chips(randomized_pokedex.get(data.name.to_upper(), {}).get("abilities", []))
-	_update_vanilla_deltas(data.name.to_upper())
+	overview_panel.show_header(data.name.to_upper())
 	
 	# ==============================================================================
 	# NEW: TYPE TEXTURE UPDATE LOGIC
@@ -1067,332 +694,9 @@ func get_pokemon_details(pname: String) -> Dictionary:
 		"total": data.total,
 	}
 
-# ==============================================================================
-# 4b. LEARNSET UI
-# ==============================================================================
-
-func _setup_learnset_tree():
-	if not is_instance_valid(learnset_tree):
-		printerr("ERROR: $LearnsetScreen/LearnsetTree is missing. Learnset tab disabled.")
-		return
-	learnset_tree.columns = LEARNSET_COLUMNS.size()
-	learnset_tree.column_titles_visible = true
-	learnset_tree.hide_root = true
-	learnset_tree.select_mode = Tree.SELECT_ROW
-	learnset_tree.auto_tooltip = false # No hover tooltips repeating the cell text; click a move for details instead
-	learnset_tree.item_selected.connect(_on_learnset_item_selected)
-	for i in LEARNSET_COLUMNS.size():
-		var col = LEARNSET_COLUMNS[i]
-		learnset_tree.set_column_title(i, col[0])
-		learnset_tree.set_column_expand(i, col[2])
-		learnset_tree.set_column_clip_content(i, col[2])
-		if col[1] > 0:
-			learnset_tree.set_column_custom_minimum_width(i, col[1])
-	update_learnset_ui("")
-
-# Fills the learnset Tree for one Pokémon: Level Up / Egg / TM-HM / Tutor sections.
-func update_learnset_ui(pname: String):
-	if not is_instance_valid(learnset_tree):
-		return
-	learnset_tree.clear()
-	update_move_detail("")
-	var root = learnset_tree.create_item()
-	var key = pname.to_upper()
-
-	if key.is_empty() or not randomized_pokedex.has(key):
-		var hint = _add_learnset_header(root, "Search for a Pokemon to see its moves" if is_log_loaded else "Load a log to see learnsets")
-		hint.set_custom_color(LearnCol.LV, COLOR_DIM)
-		return
-
-	var pokemon = randomized_pokedex[key]
-
-	if not learnsets.has(key):
-		_add_learnset_header(root, "No moveset data in this log")
-		return
-
-	var ls: Dictionary = learnsets[key]
-	var stab_types = [pokemon.type1.to_upper(), pokemon.type2.to_upper()]
-
-	var sections = [
-		["LEVEL UP", ls.level.map(func(e): return [("%d" % e.level) if e.level > 0 else "Evo", e.move])],
-		["TM / HM", ls.tm.map(func(e): return [e.label, e.move])],
-		["EGG MOVES", ls.egg.map(func(m): return ["-", m])],
-		["MOVE TUTOR", ls.tutor.map(func(m): return ["-", m])],
-	]
-	for section in sections:
-		var rows: Array = section[1]
-		if rows.is_empty():
-			continue
-		var title = "%s (%d)" % [section[0], rows.size()]
-		if ls.get("vanilla", false) and (section[0] == "LEVEL UP" or section[0] == "EGG MOVES"):
-			title += "  - unchanged" # From vanilla data; move names/stats are still the randomized ones
-		var header = _add_learnset_header(root, title)
-		for row in rows:
-			_add_learnset_move_row(header, row[0], row[1], stab_types)
-
-	if root.get_first_child():
-		learnset_tree.scroll_to_item(root.get_first_child())
-
-func _add_learnset_header(parent: TreeItem, text: String) -> TreeItem:
-	var item = learnset_tree.create_item(parent)
-	item.set_text(LearnCol.LV, text)
-	item.set_expand_right(LearnCol.LV, true) # Let the title run across the empty columns
-	item.set_selectable(LearnCol.LV, false)
-	for i in LEARNSET_COLUMNS.size():
-		item.set_custom_bg_color(i, COLOR_HEADER_BG)
-		item.set_selectable(i, false)
-	return item
-
-func _add_learnset_move_row(parent: TreeItem, lv_text: String, move_name: String, stab_types: Array):
-	var item = learnset_tree.create_item(parent)
-	var data: Dictionary = move_data.get(move_name.to_upper(), {})
-	var move_type: String = data.get("type", "")
-	var category: String = data.get("category", "")
-
-	item.set_text(LearnCol.LV, lv_text)
-	item.set_text_alignment(LearnCol.LV, HORIZONTAL_ALIGNMENT_CENTER)
-
-	# Move name: gold when the move gets STAB from this Pokémon's (randomized) typing.
-	item.set_text(LearnCol.MOVE, data.get("name", move_name))
-	item.set_metadata(LearnCol.MOVE, move_name) # Read back when the row is clicked
-	var is_stab = category != "STATUS" and not move_type.is_empty() and stab_types.has(move_type)
-	if is_stab:
-		item.set_custom_color(LearnCol.MOVE, COLOR_STAB)
-
-	# Type: icon if we have one, text otherwise.
-	var icon = _get_scaled_type_icon(move_type)
-	if icon:
-		item.set_icon(LearnCol.TYPE, icon)
-	else:
-		item.set_text(LearnCol.TYPE, move_type.substr(0, 4) if not move_type.is_empty() else "?")
-	item.set_text_alignment(LearnCol.TYPE, HORIZONTAL_ALIGNMENT_CENTER)
-
-	if data.is_empty():
-		# Move missing from the log's Move Data section: show the name only.
-		for col in [LearnCol.CAT, LearnCol.POW, LearnCol.ACC, LearnCol.PP]:
-			item.set_text(col, "?")
-			item.set_text_alignment(col, HORIZONTAL_ALIGNMENT_CENTER)
-		return
-
-	item.set_text(LearnCol.CAT, category.substr(0, 4))
-	item.set_custom_color(LearnCol.CAT, CATEGORY_COLORS.get(category, COLOR_DIM))
-
-	var power: int = data.power
-	var acc: int = data.acc
-	# Power 0 = status move, 1 = variable/fixed damage (Counter, Seismic Toss...). Accuracy 0 = never misses.
-	item.set_text(LearnCol.POW, "--" if power == 0 else ("VAR" if power == 1 else str(power)))
-	item.set_text(LearnCol.ACC, "--" if acc == 0 else str(acc))
-	item.set_text(LearnCol.PP, str(data.pp))
-	for col in [LearnCol.CAT, LearnCol.POW, LearnCol.ACC, LearnCol.PP]:
-		item.set_text_alignment(col, HORIZONTAL_ALIGNMENT_CENTER)
-	if power <= 1:
-		item.set_custom_color(LearnCol.POW, COLOR_DIM)
-	if acc == 0:
-		item.set_custom_color(LearnCol.ACC, COLOR_DIM)
-
-# --- Move details (shown under the learnset when a move row is clicked) ---
-
-func _load_move_descriptions():
-	var file = FileAccess.open(MOVE_DESCRIPTIONS_PATH, FileAccess.READ)
-	if not file:
-		printerr("WARNING: %s not found. Move descriptions disabled." % MOVE_DESCRIPTIONS_PATH)
-		return
-	var parsed = JSON.parse_string(file.get_as_text())
-	if not parsed is Dictionary:
-		printerr("WARNING: %s is not valid JSON. Move descriptions disabled." % MOVE_DESCRIPTIONS_PATH)
-		return
-	move_descriptions = parsed
-	for id in move_descriptions:
-		var entry: Dictionary = move_descriptions[id]
-		_move_desc_by_name[_normalize_move_name(entry.get("name", ""))] = entry.get("desc", "")
-
-# "Thunder Punch" / "ThunderPunch" / "thunder-punch" -> "thunderpunch"
-func _normalize_move_name(move_name: String) -> String:
-	return LogParser.normalize_name(move_name)
-
-func _get_move_description(data: Dictionary, move_name: String) -> String:
-	var id: int = data.get("id", 0)
-	if id > 0 and move_descriptions.has(str(id)):
-		return move_descriptions[str(id)].get("desc", "")
-	# No move number (log without a Move Data section): fall back to the name, original name first.
-	for candidate in [data.get("old_name", ""), move_name]:
-		var key = _normalize_move_name(candidate)
-		if not key.is_empty() and _move_desc_by_name.has(key):
-			return _move_desc_by_name[key]
-	return ""
-
-func _on_learnset_item_selected():
-	var item = learnset_tree.get_selected()
-	if item == null:
-		return
-	var move_name = item.get_metadata(LearnCol.MOVE)
-	if move_name is String:
-		update_move_detail(move_name)
-
-func update_move_detail(move_name: String):
-	if not is_instance_valid(move_detail):
-		return
-	var dim = COLOR_DIM.to_html(false)
-	move_detail.clear()
-	if move_name.is_empty():
-		move_detail.append_text("[color=#%s]Click a move to see what it does.[/color]" % dim)
-		return
-
-	var data: Dictionary = move_data.get(move_name.to_upper(), {})
-	var shown_name: String = data.get("name", move_name)
-
-	# Line 1: name (+ original name if the randomizer renamed it)
-	move_detail.append_text("[font_size=32]%s[/font_size]" % _bbcode_escape(shown_name))
-	var old_name: String = data.get("old_name", "")
-	if not old_name.is_empty() and old_name.to_upper() != shown_name.to_upper():
-		move_detail.append_text("  [color=#%s](was %s)[/color]" % [dim, _bbcode_escape(old_name)])
-	move_detail.append_text("\n")
-
-	# Line 2: type icon, category, and the log's (randomized) numbers
-	if not data.is_empty():
-		var icon = _get_scaled_type_icon(data.type)
-		if icon:
-			move_detail.add_image(icon)
-			move_detail.append_text(" ")
-		else:
-			move_detail.append_text("%s " % data.type)
-		var category: String = data.category
-		var cat_color = CATEGORY_COLORS.get(category, COLOR_DIM).to_html(false)
-		var power: int = data.power
-		var power_text = "--" if power == 0 else ("Varies" if power == 1 else str(power))
-		var acc_text = "Never misses" if data.acc == 0 else "%d%%" % data.acc
-		move_detail.append_text("[color=#%s]%s[/color]   Power %s   Acc %s   PP %d\n" % [
-			cat_color, category.capitalize(), power_text, acc_text, data.pp])
-
-	# Line 3: effect description
-	var desc = _get_move_description(data, move_name)
-	if desc.is_empty():
-		move_detail.append_text("[color=#%s]No description available.[/color]" % dim)
-	else:
-		move_detail.append_text(_bbcode_escape(desc))
-	_write_move_sources(move_name, dim)
-
-func _bbcode_escape(text: String) -> String:
-	return text.replace("[", "[lb]")
-
-# --- Abilities: clickable chips + a popover with the effect ---
-
-func _load_ability_descriptions():
-	var file = FileAccess.open(ABILITY_DESCRIPTIONS_PATH, FileAccess.READ)
-	if not file:
-		printerr("WARNING: %s not found. Ability descriptions disabled." % ABILITY_DESCRIPTIONS_PATH)
-		return
-	var parsed = JSON.parse_string(file.get_as_text())
-	if parsed is Dictionary:
-		ability_descriptions = parsed
-
-func _set_ability_chips(abilities: Array):
-	if not is_instance_valid(ability_list):
-		return
-	for child in ability_list.get_children():
-		child.queue_free()
-	if abilities.is_empty():
-		var none = Label.new()
-		none.text = "-"
-		none.theme_type_variation = &"DimLabel"
-		none.add_theme_font_size_override("font_size", 32)
-		ability_list.add_child(none)
-		return
-	for ability in abilities:
-		var chip = Button.new()
-		chip.theme_type_variation = &"ChipButton"
-		chip.focus_mode = Control.FOCUS_NONE
-		chip.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
-		chip.text = ability.name + ("  (H)" if ability.hidden else "")
-		chip.pressed.connect(_show_ability_popup.bind(ability.name, ability.hidden, chip))
-		ability_list.add_child(chip)
-
-func _show_ability_popup(ability_name: String, hidden: bool, chip: Control):
-	if not is_instance_valid(ability_popup):
-		return
-	var entry: Dictionary = ability_descriptions.get(_normalize_move_name(ability_name), {})
-	var desc: String = entry.get("desc", "")
-	var gold = COLOR_STAB.to_html(false)
-	var dim = COLOR_DIM.to_html(false)
-	var text = "[color=#%s]%s[/color]" % [gold, _bbcode_escape(ability_name)]
-	if hidden:
-		text += "  [color=#%s]Hidden ability[/color]" % dim
-	text += "
-" + (_bbcode_escape(desc) if not desc.is_empty() else "[color=#%s]No description available.[/color]" % dim)
-	ability_popup_text.text = text
-
-	# Size to the text, open just under the chip, and keep it inside the 600px window.
-	var width = 380
-	ability_popup_text.size.x = width - 24
-	var height = int(ability_popup_text.get_content_height()) + 16
-	var pos = Vector2i(chip.get_global_rect().position + Vector2(0, chip.size.y + 6))
-	pos.x = clampi(pos.x, 8, get_viewport_rect().size.x - width - 8)
-	ability_popup.popup(Rect2i(pos, Vector2i(width, height)))
-
-# ==============================================================================
-# 4c. PREVIEW BOTTOM PANEL (Evolutions + Held Items, Wild Locations)
-# ==============================================================================
-
-func _setup_wild_tree():
-	if not is_instance_valid(wild_tree):
-		printerr("ERROR: $PokePreviewScreen/WildTree is missing. Wild locations disabled.")
-		return
-	wild_tree.columns = 2
-	wild_tree.hide_root = true
-	wild_tree.select_mode = Tree.SELECT_ROW
-	wild_tree.set_column_expand(0, true)
-	wild_tree.set_column_clip_content(0, true)
-	wild_tree.set_column_expand(1, false)
-	wild_tree.set_column_custom_minimum_width(1, 96)
-	update_info_panel("")
-
-func update_info_panel(pname: String):
-	var key = pname.to_upper()
-	var has_pokemon = not key.is_empty() and randomized_pokedex.has(key)
-	var gold = COLOR_STAB.to_html(false)
-	var dim = COLOR_DIM.to_html(false)
-
-	# --- Left: encounter status, evolutions, type matchups, held items ---
-	if is_instance_valid(info_label):
-		info_label.clear()
-		if has_pokemon:
-			_write_info_panel(key, gold, dim)
-
-	# --- Right: wild locations ---
-	if not is_instance_valid(wild_tree):
-		return
-	wild_tree.clear()
-	var root = wild_tree.create_item()
-	var locations: Array = wild_locations.get(key, []) if has_pokemon else []
-	if is_instance_valid(wild_title):
-		wild_title.text = "WILD LOCATIONS (%d)" % locations.size() if has_pokemon else "WILD LOCATIONS"
-	if not has_pokemon:
-		return
-	if locations.is_empty():
-		var none_item = wild_tree.create_item(root)
-		none_item.set_text(0, "Not found in the wild")
-		none_item.set_autowrap_mode(0, TextServer.AUTOWRAP_WORD_SMART)
-		none_item.set_custom_color(0, COLOR_DIM)
-		none_item.set_selectable(0, false)
-		none_item.set_selectable(1, false)
-		return
-	for loc in locations:
-		var item = wild_tree.create_item(root)
-		item.set_text(0, loc.area)
-		item.set_autowrap_mode(0, TextServer.AUTOWRAP_WORD_SMART) # Long area names wrap instead of clipping
-		item.set_text(1, ("Lv%d" % loc.min) if loc.min == loc.max else ("Lv%d-%d" % [loc.min, loc.max]))
-		item.set_text_alignment(1, HORIZONTAL_ALIGNMENT_RIGHT)
-		item.set_custom_color(1, COLOR_STAB)
-
-# The log only records evolution methods the randomizer changed (e.g. trade -> level 37).
-func _evolution_method_bbcode(from_name: String, to_name: String, dim: String) -> String:
-	var method = evolution_methods.get("%s>%s" % [from_name.to_upper(), to_name.to_upper()], "")
-	if method.is_empty():
-		return ""
-	return "[color=#%s]  %s[/color]\n" % [dim, method]
 
 # Type icons are 32x12; Tree can't upscale icons, so make crisp 2x copies once.
-func _get_scaled_type_icon(type_name: String) -> Texture2D:
+func get_scaled_type_icon(type_name: String) -> Texture2D:
 	if type_name.is_empty():
 		return null
 	if _scaled_type_icons.has(type_name):
@@ -1414,48 +718,63 @@ func _get_scaled_type_icon(type_name: String) -> Texture2D:
 # 5. IMAGE LOADING LOGIC
 # ==============================================================================
 
-# Initiates an asynchronous request to download the image.
+# Online sprites (used when no ROM is loaded) are cached in memory and on disk, so each one is only
+# downloaded once and works offline afterwards.
+const SPRITE_CACHE_DIR = "user://sprite_cache/"
+var _sprite_memory_cache = {} # url -> ImageTexture
+var _pending_sprite_url := ""
+
 func load_pokemon_sprite(url: String):
 	if not is_instance_valid(image_loader):
 		printerr("Error: Cannot load image. HTTPRequest node 'HTTPRequest' is invalid.")
 		return
-	
-	# Clear previous request and set timeout
 	image_loader.cancel_request()
-	image_loader.set_timeout(10) # 10 seconds timeout
-	
-	print("Requesting image from URL: %s" % url)
-	
+	_pending_sprite_url = ""
+	if _sprite_memory_cache.has(url):
+		sprite.texture = _sprite_memory_cache[url]
+		return
+	var cached = _decode_sprite(FileAccess.get_file_as_bytes(_sprite_cache_path(url)))
+	if cached:
+		_sprite_memory_cache[url] = cached
+		sprite.texture = cached
+		return
+	_pending_sprite_url = url
+	image_loader.set_timeout(10)
 	var error = image_loader.request(url)
 	if error != OK:
 		printerr("Error starting HTTP request: %s" % error_string(error))
-		if is_instance_valid(sprite):
-			sprite.texture = null # Clear on request failure
+		_pending_sprite_url = ""
+		sprite.texture = null
 
-# Callback function called when the HTTP request finishes.
-func _on_http_request_completed(result, response_code, _headers, body):
-	if not is_instance_valid(sprite):
-		printerr("Sprite2D node is invalid. Cannot set texture.")
-		return
-		
-	if result != HTTPRequest.RESULT_SUCCESS or response_code != 200:
-		printerr("Image request failed. Result: %s, Code: %d. Note: Sprite URL might be wrong for specific Pokémon (e.g., forms/gender)." % [result, response_code])
-		sprite.texture = null # Clear the sprite on network failure
-		return
+func _sprite_cache_path(url: String) -> String:
+	return SPRITE_CACHE_DIR + url.get_file().validate_filename()
 
-	# Attempt to load the image from the binary body data
-	# Pick the decoder from the file signature instead of trying JPG first (which logged an error for every PNG).
+# PNG/JPG bytes -> texture (null if empty or not an image)
+func _decode_sprite(body: PackedByteArray) -> ImageTexture:
+	if body.size() < 4:
+		return null
 	var image = Image.new()
-	var is_png = body.size() >= 4 and body[0] == 0x89 and body[1] == 0x50 and body[2] == 0x4E and body[3] == 0x47
+	var is_png = body[0] == 0x89 and body[1] == 0x50 and body[2] == 0x4E and body[3] == 0x47
 	var error = image.load_png_from_buffer(body) if is_png else image.load_jpg_from_buffer(body)
-	
-	if error == OK:
-		var texture = ImageTexture.create_from_image(image)
-		sprite.texture = texture
-		print("Successfully loaded and displayed sprite.")
-	else:
-		printerr("Error loading image from buffer: %s" % error_string(error))
-		sprite.texture = null # Clear on image decoding failure
+	return ImageTexture.create_from_image(image) if error == OK else null
+
+func _on_http_request_completed(result, response_code, _headers, body):
+	var url = _pending_sprite_url
+	_pending_sprite_url = ""
+	if not is_instance_valid(sprite) or url.is_empty():
+		return
+	if result != HTTPRequest.RESULT_SUCCESS or response_code != 200:
+		printerr("Image request failed. Result: %s, Code: %d (%s)" % [result, response_code, url])
+		sprite.texture = null
+		return
+	var texture = _decode_sprite(body)
+	sprite.texture = texture
+	if texture:
+		_sprite_memory_cache[url] = texture
+		DirAccess.make_dir_recursive_absolute(SPRITE_CACHE_DIR)
+		var f = FileAccess.open(_sprite_cache_path(url), FileAccess.WRITE)
+		if f:
+			f.store_buffer(body)
 
 # ==============================================================================
 # 5b. ROM SPRITES (optional)
@@ -1485,6 +804,7 @@ func _load_rom(path: String):
 	_show_pokemon_sprite()
 	if item_screen:
 		item_screen.refresh() # Field items come from the ROM
+		nuzlocke_screen.refresh() # Party sprites too
 
 func _clear_rom():
 	rom_sprites = RomSprites.new()
@@ -1493,6 +813,7 @@ func _clear_rom():
 	shiny_button.set_pressed_no_signal(false)
 	if item_screen:
 		item_screen.refresh()
+		nuzlocke_screen.refresh()
 
 # --- Run picker ---------------------------------------------------------------
 
@@ -1640,6 +961,37 @@ func _on_routes_button_pressed() -> void:
 func _on_items_button_pressed() -> void:
 	_show_tab("items")
 
+func _on_nuzlocke_button_pressed() -> void:
+	_show_tab("nuzlocke")
+
+func _tab_buttons() -> Dictionary:
+	return {"overview": $PreviewButton, "learnset": $LearnsetButton, "trainers": $TrainersButton,
+		"routes": $RoutesButton, "items": $ItemsButton, "nuzlocke": $NuzlockeButton}
+
+# Six tabs share the 576px row: each gets its label's width plus an equal share of what's left.
+func _layout_tab_buttons():
+	var buttons: Array = _tab_buttons().values()
+	var font: Font = buttons[0].get_theme_font("font")
+	var font_size: int = buttons[0].get_theme_font_size("font_size")
+	var widths = buttons.map(func(b): return ceilf(font.get_string_size(b.text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x))
+	var gap = 4.0
+	var total = 0.0
+	for w in widths:
+		total += w
+	var pad = floorf((DESIGN_SIZE.x - 24 - gap * (buttons.size() - 1) - total) / buttons.size())
+	var x = 12.0
+	for i in buttons.size():
+		var button: Button = buttons[i]
+		for state in ["normal", "hover", "pressed", "hover_pressed"]:
+			var style: StyleBox = button.get_theme_stylebox(state).duplicate()
+			style.content_margin_left = 0
+			style.content_margin_right = 0
+			button.add_theme_stylebox_override(state, style)
+		button.position.x = x
+		button.size.x = widths[i] + pad
+		x += widths[i] + pad + gap
+	buttons.back().size.x = DESIGN_SIZE.x - 12 - buttons.back().position.x # Absorb rounding on the right
+
 func _show_tab(tab: String):
 	current_tab = tab
 	$PokePreviewScreen.visible = tab == "overview"
@@ -1647,13 +999,13 @@ func _show_tab(tab: String):
 	trainer_screen.visible = tab == "trainers"
 	route_screen.visible = tab == "routes"
 	item_screen.visible = tab == "items"
-	var buttons = {"overview": $PreviewButton, "learnset": $LearnsetButton, "trainers": $TrainersButton,
-		"routes": $RoutesButton, "items": $ItemsButton}
+	nuzlocke_screen.visible = tab == "nuzlocke"
+	var buttons = _tab_buttons()
 	for key in buttons:
 		buttons[key].set_pressed_no_signal(key == tab) # Keep the tab highlight in sync when called from code
 
 # ==============================================================================
-# 6. EXTRA TABS, TYPE MATCHUPS, VANILLA COMPARISON, MOVE SOURCES
+# 6. EXTRA TABS AND LINKS
 # ==============================================================================
 
 func _build_extra_screens():
@@ -1672,9 +1024,16 @@ func _build_extra_screens():
 	add_child(item_screen)
 	move_child(item_screen, route_screen.get_index() + 1)
 	item_screen.setup(self)
+	nuzlocke_screen = NuzlockeScreen.new()
+	nuzlocke_screen.visible = false
+	add_child(nuzlocke_screen)
+	move_child(nuzlocke_screen, item_screen.get_index() + 1)
+	nuzlocke_screen.setup(self)
+	_layout_tab_buttons()
 	trainer_screen.refresh()
 	route_screen.refresh()
 	item_screen.refresh()
+	nuzlocke_screen.refresh()
 
 func _parse_extra_sections(content: String):
 	trainers = LogParser.parse_trainers(content)
@@ -1686,9 +1045,9 @@ func _parse_extra_sections(content: String):
 	shop_items = LogParser.parse_shops(content)
 	version_group = LogParser.get_version_group(content)
 	generation = TypeChart.generation_from_version_group(version_group)
-	_tm_by_move = {}
+	tm_by_move = {}
 	for tm in tm_moves:
-		_tm_by_move[_normalize_move_name(tm_moves[tm])] = tm
+		tm_by_move[LogParser.normalize_name(tm_moves[tm])] = tm
 
 # Opens a Pokemon (from a trainer team, route, evolution or "learned by" link) on the Overview tab.
 func open_pokemon(pname: String):
@@ -1708,191 +1067,13 @@ func _on_meta_clicked(meta):
 
 # "Show every Pokemon that learns this" -> move filter (all learn methods) + open the search list.
 func _set_move_filter(move_name: String):
-	_filter_ui.move.text = move_name
-	filters.move = move_name
-	filters.methods = LEARN_METHODS.map(func(m): return m[0])
-	for method in LEARN_METHODS:
-		_filter_ui["method_" + method[0]].set_pressed_no_signal(true)
-	_apply_filters()
+	search_filters.set_move(move_name)
 	_suppress_results_popup = true
 	search_line_edit.text = ""
 	_last_selected_name = ""
 	_suppress_results_popup = false
 	search_line_edit.grab_focus()
 	update_search_results("")
-
-# --- Overview: left info panel ---
-
-func _write_info_panel(key: String, gold: String, dim: String):
-	var pokemon: Dictionary = randomized_pokedex[key]
-	var display_name: String = pokemon.name_display
-
-	# Encounter tracker status
-	for area_id in tracker:
-		var record: Dictionary = tracker[area_id]
-		if record.get("pokemon", "").to_upper() == key:
-			var where = area_id.split(":", true, 1)[-1] if area_id.begins_with("wild:") else area_id.split(":")[0].capitalize()
-			if record.status == "caught":
-				info_label.append_text("[color=#%s]CAUGHT[/color] [color=#%s]%s[/color]\n\n" % [COLOR_CAUGHT.to_html(false), dim, _bbcode_escape(where)])
-			elif record.status == "dead":
-				info_label.append_text("[color=#%s]DIED[/color] [color=#%s]%s[/color]\n\n" % [COLOR_DEAD.to_html(false), dim, _bbcode_escape(where)])
-			break
-
-	info_label.append_text("[color=#%s][font_size=32]EVOLUTION[/font_size][/color]\n" % gold)
-	var froms: Array = evolves_from.get(key, [])
-	var intos: Array = evolutions.get(key, [])
-	if froms.is_empty() and intos.is_empty():
-		info_label.append_text("[color=#%s]Does not evolve[/color]\n" % dim)
-	for from_name in froms:
-		info_label.append_text("From: %s\n" % _pokemon_link(from_name))
-		info_label.append_text(_evolution_method_bbcode(from_name, display_name, dim))
-	for into_name in intos:
-		info_label.append_text("Into: %s\n" % _pokemon_link(into_name))
-		info_label.append_text(_evolution_method_bbcode(display_name, into_name, dim))
-
-	# Type matchups for the (randomized) typing
-	info_label.append_text("\n[color=#%s][font_size=32]TYPE MATCHUPS[/font_size][/color]\n" % gold)
-	var matchups = TypeChart.defensive_matchups([pokemon.type1.to_upper(), pokemon.type2.to_upper()], generation)
-	var groups = [[4.0, "4x"], [2.0, "2x"], [0.5, "1/2"], [0.25, "1/4"], [0.0, "0x"]]
-	for group in groups:
-		var types = matchups.keys().filter(func(t): return is_equal_approx(matchups[t], group[0]))
-		if types.is_empty():
-			continue
-		var color = COLOR_DOWN if group[0] > 1.0 else (COLOR_UP if group[0] < 1.0 else COLOR_DIM)
-		info_label.append_text("[color=#%s]%s[/color] " % [color.to_html(false), group[1]])
-		for t in types:
-			var icon = _get_scaled_type_icon(t)
-			if icon:
-				info_label.add_image(icon)
-				info_label.append_text(" ")
-			else:
-				info_label.append_text("%s " % t.capitalize())
-		info_label.append_text("\n")
-	for ability in pokemon.abilities:
-		var note = TypeChart.ability_note(ability.name, generation)
-		if not note.is_empty():
-			info_label.append_text("[color=#%s]%s: %s[/color]\n" % [dim, _bbcode_escape(ability.name), note])
-
-	info_label.append_text("\n[color=#%s][font_size=32]HELD ITEMS[/font_size][/color]\n" % gold)
-	var items: Array = pokemon.get("held_items", [])
-	if items.is_empty():
-		info_label.append_text("[color=#%s]None[/color]\n" % dim)
-	for item in items:
-		info_label.append_text("%s\n" % _bbcode_escape(item))
-
-func _pokemon_link(pname: String) -> String:
-	return "[url=pokemon:%s]%s[/url]" % [pname, _bbcode_escape(pname)]
-
-# --- Learnset: where a move comes from + who else learns it ---
-
-func _write_move_sources(move_name: String, dim: String):
-	var norm = _normalize_move_name(move_name)
-	var tm: String = _tm_by_move.get(norm, "")
-	if not tm.is_empty():
-		move_detail.append_text("\n[color=#%s]%s[/color]" % [COLOR_STAB.to_html(false), tm])
-		for item_name in shop_items:
-			if item_name.begins_with(tm + " ") or item_name == tm:
-				move_detail.append_text("[color=#%s]  -  sold at %s[/color]" % [dim, _bbcode_escape(", ".join(shop_items[item_name]))])
-				break
-	var learners: Array = _move_learners.get(norm, [])
-	if learners.is_empty():
-		return
-	var names = learners.map(func(k): return randomized_pokedex.get(k, {}).get("name_display", k))
-	names.sort()
-	move_detail.append_text("\n\n[color=#%s]LEARNED BY %d:[/color] " % [dim, names.size()])
-	move_detail.append_text(", ".join(names.map(func(n): return _pokemon_link(n))))
-	move_detail.append_text("\n[url=filter:%s]Filter search by this move[/url]" % move_name)
-
-# --- Overview: changes vs. the original game ---
-
-func _build_vanilla_labels():
-	var bars = [hpbar, atkbar, defbar, spabar, specialdefensebar, speedbar]
-	for bar in bars:
-		bar.size.x -= 44 # Make room for the +/- column
-		var label = Label.new()
-		label.theme_type_variation = &"DimLabel"
-		label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-		label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-		label.position = Vector2(bar.position.x + bar.size.x + 4, bar.position.y - 8)
-		label.size = Vector2(40, 28)
-		bar.get_parent().add_child(label)
-		_stat_delta_labels.append(label)
-	_bst_delta_label = Label.new()
-	_bst_delta_label.theme_type_variation = &"DimLabel"
-	_bst_delta_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	_bst_delta_label.position = Vector2(bstlabel.position.x + bstlabel.size.x + 8, bstlabel.position.y)
-	_bst_delta_label.size = Vector2(200, bstlabel.size.y)
-	bstlabel.get_parent().add_child(_bst_delta_label)
-	_was_types_label = Label.new()
-	_was_types_label.theme_type_variation = &"DimLabel"
-	_was_types_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	_was_types_label.position = Vector2(380, 124)
-	_was_types_label.size = Vector2(208, 14)
-	add_child(_was_types_label)
-	$PokePreviewScreen/AbilityCaption.size.x = 574
-
-func _get_vanilla_stats() -> Dictionary:
-	if _vanilla_stats == null:
-		_vanilla_stats = {}
-		var file = FileAccess.open(VANILLA_STATS_PATH, FileAccess.READ)
-		if file:
-			var parsed = JSON.parse_string(file.get_as_text())
-			if parsed is Dictionary:
-				_vanilla_stats = parsed.get("pokemon", {})
-	return _vanilla_stats
-
-# Original stats/types/abilities for this Pokemon in the log's generation: {s: [6], t: [..], a: [[name, hidden]]}
-func _get_vanilla_entry(key: String) -> Dictionary:
-	if not randomized_pokedex.has(key):
-		return {}
-	var entry: Dictionary = _get_vanilla_stats().get(str(_parser.get_pokeapi_id(key)), {})
-	if entry.is_empty():
-		return {}
-	var past: Dictionary = entry.get("p", {}).get(str(generation), {})
-	return {"s": past.get("s", entry.s), "t": past.get("t", entry.t), "a": past.get("a", entry.a)}
-
-func _update_vanilla_deltas(key: String):
-	var caption: Label = $PokePreviewScreen/AbilityCaption
-	caption.text = "ABILITIES  -  CLICK FOR DETAILS"
-	_was_types_label.text = ""
-	_bst_delta_label.text = ""
-	for label in _stat_delta_labels:
-		label.text = ""
-	var vanilla = _get_vanilla_entry(key)
-	if vanilla.is_empty():
-		return
-	var p: Dictionary = randomized_pokedex[key]
-	var now = [p.hp, p.atk, p.def, p.spatk, p.spdef, p.spd]
-	var total_before = 0
-	for i in 6:
-		var before = int(vanilla.s[i])
-		total_before += before if (i != 4 or generation > 1) else 0 # Gen 1: Special counted once
-		_set_delta(_stat_delta_labels[i], now[i] - before)
-	_set_delta(_bst_delta_label, p.total - total_before, true)
-
-	var old_types = Array(vanilla.t).map(func(t): return str(t))
-	var new_types = [p.type1.to_upper()]
-	if not p.type2.is_empty() and p.type2.to_upper() != new_types[0]:
-		new_types.append(p.type2.to_upper())
-	if old_types != new_types:
-		_was_types_label.text = "WAS " + "/".join(old_types)
-
-	if generation >= 3:
-		var old_abilities = Array(vanilla.a).filter(func(a): return generation >= 5 or int(a[1]) == 0).map(func(a): return str(a[0]))
-		var new_abilities = p.abilities.map(func(a): return a.name)
-		var same = old_abilities.size() == new_abilities.size()
-		for a in old_abilities:
-			if not new_abilities.any(func(n): return _normalize_move_name(n) == _normalize_move_name(a)):
-				same = false
-		if not same and not old_abilities.is_empty():
-			caption.text = "ABILITIES  -  CLICK FOR DETAILS  -  WAS " + " / ".join(old_abilities).to_upper()
-
-func _set_delta(label: Label, delta: int, long_form: bool = false):
-	if delta == 0:
-		label.text = ""
-		return
-	label.text = ("+%d" % delta if delta > 0 else str(delta)) + (" vs original" if long_form else "")
-	label.add_theme_color_override("font_color", COLOR_UP if delta > 0 else COLOR_DOWN)
 
 # ==============================================================================
 # 7. ENCOUNTER TRACKER (saved per run)
@@ -1918,11 +1099,9 @@ func save_tracker():
 	if file:
 		file.store_string(JSON.stringify(tracker, "\t"))
 	# Caught/dead colors in search + the Overview status line
-	_suppress_results_popup = not search_line_edit.has_focus()
-	update_search_results(search_line_edit.text)
-	_suppress_results_popup = false
+	refresh_search_quietly()
 	if not loaded_pokemon.is_empty() and not loaded_pokemon.has("error"):
-		update_info_panel(loaded_pokemon.name)
+		overview_panel.show_pokemon(loaded_pokemon.name)
 
 func _rebuild_tracker_index():
 	_tracker_by_pokemon = {}
@@ -1932,99 +1111,18 @@ func _rebuild_tracker_index():
 			_tracker_by_pokemon[record.pokemon.to_upper()] = record.status
 
 # ==============================================================================
-# 8. REMEMBER THE LAST SESSION
+# 8. SHARED HELPERS
 # ==============================================================================
-
-func _load_settings():
-	_settings.load(SETTINGS_PATH) # Missing file = defaults
-
-func _save_settings():
-	_settings.set_value("session", "last_log", runs[current_run].log if current_run >= 0 else "")
-	_settings.set_value("session", "saved_at", Time.get_unix_time_from_system())
-	_settings.set_value("session", "pokemon", loaded_pokemon.get("name", "") if not loaded_pokemon.has("error") else "")
-	_settings.set_value("session", "tab", current_tab)
-	_settings.set_value("session", "filters", filters)
-	_settings.set_value("session", "shiny", shiny_button.button_pressed)
-	# Logs loaded from elsewhere, and ROMs picked by hand
-	var manual = []
-	for run in runs:
-		if run.manual or run.get("manual_rom", false):
-			manual.append({"log": run.log, "rom": run.rom, "manual": run.manual, "manual_rom": run.get("manual_rom", false)})
-	_settings.set_value("session", "runs", manual)
-	if not OS.has_feature("editor") and DisplayServer.get_name() != "headless":
-		var mode = DisplayServer.window_get_mode()
-		_settings.set_value("window", "maximized", mode == DisplayServer.WINDOW_MODE_MAXIMIZED)
-		if mode == DisplayServer.WINDOW_MODE_WINDOWED:
-			_settings.set_value("window", "size", DisplayServer.window_get_size())
-			_settings.set_value("window", "position", DisplayServer.window_get_position())
-	_settings.save(SETTINGS_PATH)
 
 func _notification(what):
 	if what == NOTIFICATION_WM_CLOSE_REQUEST:
-		_save_settings()
+		session.save()
 
-# Returns true when a saved window size was applied.
-func _restore_window() -> bool:
-	DisplayServer.window_set_min_size(Vector2i(300, 400))
-	if OS.has_feature("editor") or DisplayServer.get_name() == "headless" or not _settings.has_section_key("window", "size"):
-		return false
-	var size: Vector2i = _settings.get_value("window", "size")
-	var pos: Vector2i = _settings.get_value("window", "position", Vector2i(-1, -1))
-	var on_screen = false
-	for screen in DisplayServer.get_screen_count():
-		if Rect2i(DisplayServer.screen_get_usable_rect(screen)).has_point(pos + Vector2i(40, 20)):
-			on_screen = true
-	DisplayServer.window_set_size(size)
-	if on_screen:
-		DisplayServer.window_set_position(pos)
-	else:
-		var usable = DisplayServer.screen_get_usable_rect(DisplayServer.window_get_current_screen())
-		DisplayServer.window_set_position(usable.position + (usable.size - size) / 2)
-	if _settings.get_value("window", "maximized", false):
-		DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_MAXIMIZED)
-	return true
+func bbcode_escape(text: String) -> String:
+	return text.replace("[", "[lb]")
 
-func _restore_session():
-	for saved in _settings.get_value("session", "runs", []):
-		if saved is Dictionary and FileAccess.file_exists(saved.get("log", "")):
-			runs.append({"log": saved.log, "rom": saved.get("rom", ""), "manual": saved.get("manual", true), "manual_rom": saved.get("manual_rom", false)})
-	_scan_app_folder()
-	if runs.is_empty():
-		return
-	# The run you had open, unless a newer randomizer log has appeared next to the app since then
-	var index = _find_run(_settings.get_value("session", "last_log", ""))
-	var saved_at: float = _settings.get_value("session", "saved_at", 0.0)
-	if index == -1 or (not runs[0].manual and index != 0 and FileAccess.get_modified_time(runs[0].log) > saved_at):
-		index = 0
-	_select_run(index)
-	var saved_filters = _settings.get_value("session", "filters", {})
-	if saved_filters is Dictionary and not saved_filters.is_empty():
-		_set_filters(saved_filters)
-	if _settings.get_value("session", "shiny", false) and rom_sprites.is_loaded():
-		shiny_button.button_pressed = true
-	var pname: String = _settings.get_value("session", "pokemon", "")
-	if not pname.is_empty() and randomized_pokedex.has(pname.to_upper()):
-		_select_pokemon_by_name(pname)
-		_set_results_visible(false)
-	_show_tab(_settings.get_value("session", "tab", "overview"))
+func pokemon_link(pname: String) -> String:
+	return "[url=pokemon:%s]%s[/url]" % [pname, bbcode_escape(pname)]
 
-func _set_filters(saved: Dictionary):
-	var merged = _default_filters()
-	for key in saved:
-		if merged.has(key):
-			merged[key] = saved[key]
-	filters = merged
-	for type_key in ["type_a", "type_b"]:
-		var index = TYPE_NAMES.map(func(t): return t.to_upper()).find(filters[type_key])
-		_filter_ui[type_key].select(index + 1)
-	_filter_ui.ability.text = filters.ability
-	_filter_ui.move.text = filters.move
-	_filter_ui.bst_min.text = str(int(filters.bst_min)) if filters.bst_min >= 0 else ""
-	_filter_ui.bst_max.text = str(int(filters.bst_max)) if filters.bst_max >= 0 else ""
-	filters.bst_min = int(filters.bst_min)
-	filters.bst_max = int(filters.bst_max)
-	for method in LEARN_METHODS:
-		_filter_ui["method_" + method[0]].set_pressed_no_signal(filters.methods.has(method[0]))
-	for flag in ["wild", "final"]:
-		_filter_ui[flag].set_pressed_no_signal(filters[flag])
-	_apply_filters()
+func stat_bars() -> Array:
+	return [hpbar, atkbar, defbar, spabar, specialdefensebar, speedbar]

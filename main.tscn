@@ -185,7 +185,7 @@ focus_mode = 0
 theme_type_variation = &"TabButton"
 toggle_mode = true
 button_group = SubResource("ButtonGroup_tabs")
-text = "LEARNSET"
+text = "MOVES"
 
 [node name="TrainersButton" type="Button" parent="." unique_id=977949971]
 offset_left = 244.0
@@ -219,6 +219,17 @@ theme_type_variation = &"TabButton"
 toggle_mode = true
 button_group = SubResource("ButtonGroup_tabs")
 text = "ITEMS"
+
+[node name="NuzlockeButton" type="Button" parent="." unique_id=977950001]
+offset_left = 500.0
+offset_top = 138.0
+offset_right = 588.0
+offset_bottom = 176.0
+focus_mode = 0
+theme_type_variation = &"TabButton"
+toggle_mode = true
+button_group = SubResource("ButtonGroup_tabs")
+text = "NUZLOCKE"
 
 [node name="PokePreviewScreen" type="Node2D" parent="." unique_id=1803663261]
 
@@ -564,5 +575,6 @@ use_native_dialog = true
 [connection signal="pressed" from="TrainersButton" to="." method="_on_trainers_button_pressed"]
 [connection signal="pressed" from="RoutesButton" to="." method="_on_routes_button_pressed"]
 [connection signal="pressed" from="ItemsButton" to="." method="_on_items_button_pressed"]
+[connection signal="pressed" from="NuzlockeButton" to="." method="_on_nuzlocke_button_pressed"]
 [connection signal="pressed" from="PreviewButton" to="." method="_on_preview_button_pressed"]
 [connection signal="file_selected" from="FileDialog" to="." method="_on_FileDialog_file_selected"]

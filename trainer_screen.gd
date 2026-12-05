@@ -174,7 +174,7 @@ func _add_mon(parent: TreeItem, mon: Dictionary):
 	item.set_metadata(1, {"kind": "pokemon", "name": entry.get("name_display", mon.name)})
 	var types = [entry.get("type1", ""), entry.get("type2", "")]
 	for i in 2:
-		var icon = main._get_scaled_type_icon(types[i]) if not types[i].is_empty() else null
+		var icon = main.get_scaled_type_icon(types[i]) if not types[i].is_empty() else null
 		if icon:
 			item.set_icon(2 + i, icon)
 	# Held item, ability and moves (only logged when they were set) on a dim line underneath
