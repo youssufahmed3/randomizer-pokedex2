@@ -1,7 +1,8 @@
 class_name LearnsetPanel
 extends RefCounted
 ## LEARNSET tab: the move list (Level Up / TM-HM / Egg / Tutor) and the details of the clicked move:
-## its (randomized) numbers, effect text, where to get the TM, and who else learns it.
+## its (randomized) numbers, effect text, where to get the TM or tutor, and who else learns it. TM / HM
+## and tutor rows have a dim line under them saying where to get them.
 
 enum Col { LV, MOVE, TYPE, CAT, POW, ACC, PP }
 const COLUMNS = [
@@ -100,9 +101,26 @@ func show_pokemon(pname: String):
 		var header = _add_header(root, title)
 		for row in rows:
 			_add_move_row(header, row[0], row[1], stab_types)
+			if section[0] == "TM / HM":
+				_add_where_line(header, main.item_screen.tm_sources(row[0]))
+			elif section[0] == "MOVE TUTOR":
+				_add_where_line(header, main.item_screen.tutor_sources(row[1]))
 
 	if root.get_first_child():
 		tree.scroll_to_item(root.get_first_child())
+
+# A dim line under the header's last move row: where to get that TM / which tutor teaches it.
+func _add_where_line(header: TreeItem, sources: Array):
+	if sources.is_empty():
+		return
+	var row = header.get_child(header.get_child_count() - 1)
+	row.set_disable_folding(true)
+	var line = tree.create_item(row)
+	line.set_text(Col.LV, "     " + ", ".join(sources))
+	line.set_custom_color(Col.LV, COLOR_DIM)
+	line.set_expand_right(Col.LV, true)
+	for i in COLUMNS.size():
+		line.set_selectable(i, false)
 
 func _add_header(parent: TreeItem, text: String) -> TreeItem:
 	var item = tree.create_item(parent)
@@ -221,16 +239,23 @@ func show_move(move_name: String):
 		detail.append_text(main.bbcode_escape(desc))
 	_write_move_sources(move_name, dim)
 
-# Where a move comes from (TM + shop) and who else learns it.
+# Where a move comes from (TM: where it lies, gifts, shops; tutors) and who else learns it.
 func _write_move_sources(move_name: String, dim: String):
 	var norm = LogParser.normalize_name(move_name)
 	var tm: String = main.tm_by_move.get(norm, "")
 	if not tm.is_empty():
 		detail.append_text("\n[color=#%s]%s[/color]" % [COLOR_STAB.to_html(false), tm])
-		for item_name in main.shop_items:
-			if item_name.begins_with(tm + " ") or item_name == tm:
-				detail.append_text("[color=#%s]  -  sold at %s[/color]" % [dim, main.bbcode_escape(", ".join(main.shop_items[item_name]))])
-				break
+		var sources: Array = main.item_screen.tm_sources(tm)
+		if sources.is_empty(): # Game without an item list: the shops from the log
+			for item_name in main.shop_items:
+				if item_name.begins_with(tm + " ") or item_name == tm:
+					sources = main.shop_items[item_name].map(func(shop): return "%s (shop)" % shop)
+					break
+		if not sources.is_empty():
+			detail.append_text("[color=#%s]  -  %s[/color]" % [dim, main.bbcode_escape(", ".join(sources))])
+	var tutors: Array = main.item_screen.tutor_sources(move_name)
+	if not tutors.is_empty():
+		detail.append_text("\n[color=#%s]MOVE TUTOR[/color][color=#%s]  -  %s[/color]" % [COLOR_STAB.to_html(false), dim, main.bbcode_escape(", ".join(tutors))])
 	var learners: Array = main.search_filters.move_learners.get(norm, [])
 	if learners.is_empty():
 		return

@@ -211,6 +211,17 @@ static func parse_tm_moves(log_content: String) -> Dictionary:
 			tms[m.get_string(1)] = m.get_string(2).strip_edges()
 	return tms
 
+# Move Tutor Moves {MTMV}: "Old Move -> New Move" per tutor slot, in the game's tutor table order.
+# -> [new move name per slot]
+static func parse_tutor_moves(log_content: String) -> Array:
+	var moves = []
+	for line in get_section(log_content, "MTMV").split("
+"):
+		var parts = line.split("->")
+		if parts.size() == 2 and not parts[1].strip_edges().is_empty():
+			moves.append(parts[1].strip_edges())
+	return moves
+
 # Shop Items {SHMS}: a shop name line, then "- Item" lines. -> {"ITEM NAME": ["Shop", ...]}
 static func parse_shops(log_content: String) -> Dictionary:
 	var items = {}

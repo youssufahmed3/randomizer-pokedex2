@@ -2,7 +2,8 @@ class_name RouteScreen
 extends Node2D
 ## ROUTES tab: an encounter tracker. Every route/area from the log with what appears there,
 ## plus starters, static encounters/gifts and in-game trades. Mark each one caught, dead or missed;
-## progress is saved per run (main.tracker / main.save_tracker()).
+## progress is saved per run (main.tracker / main.save_tracker()). While DeSmuME is followed live
+## (Platinum, HGSS, BW, B2W2), the wild areas of the place you're in are pinned to the top and opened.
 
 const COLOR_GOLD = Color(0.898, 0.796, 0.302)
 const COLOR_DIM = Color(0.541, 0.565, 0.6)
@@ -23,6 +24,7 @@ var _menu_context = {} # {area, pokemon}
 var _dots_icon: Texture2D
 var _sections = []
 var _area_items = {} # area id -> [TreeItem, area]
+var _here_place := "" # Where the player is (live from DeSmuME), "" when unknown
 
 func setup(main_node: Node):
 	main = main_node
@@ -105,14 +107,41 @@ func refresh():
 		return
 
 	var query = filter_edit.text.strip_edges().to_lower()
+	# The current place's wild areas go in their own section on top (moved, not copied)
+	var here_ids = {}
+	if not _here_place.is_empty():
+		var prefix = NuzlockeScreen.norm_place(_here_place)
+		var here = []
+		for section in _sections:
+			for area in section[1]:
+				var name = NuzlockeScreen.norm_place(area.name)
+				if area.id.begins_with("wild:") and (name == prefix or name.begins_with(prefix + " ")):
+					here.append(area)
+					here_ids[area.id] = true
+		if here.is_empty():
+			_add_header(root, "You're in %s: no wild encounters here" % _here_place).set_custom_color(0, COLOR_DIM)
+		else:
+			var header = _add_header(root, "YOU ARE HERE: %s (%d)" % [_here_place, here.size()])
+			for area in here:
+				_add_area(header, area, false)
 	for section in _sections:
-		var shown = section[1].filter(func(a): return _matches(a, query))
+		var shown = section[1].filter(func(a): return not here_ids.has(a.id) and _matches(a, query))
 		if shown.is_empty():
 			continue
 		var header = _add_header(root, "%s (%d)" % [section[0], shown.size()])
 		for area in shown:
 			_add_area(header, area, query.is_empty())
 	_update_summary()
+
+# Live update from DeSmuME: when the player enters a different place, pin its wild areas.
+func on_live_updated():
+	var place = main.nuzlocke_screen.current_place() if main.is_log_loaded else ""
+	if place == _here_place:
+		return
+	_here_place = place
+	refresh()
+	if tree.get_root() and tree.get_root().get_first_child():
+		tree.scroll_to_item(tree.get_root().get_first_child(), true)
 
 func _update_summary():
 	var counts = {"caught": 0, "dead": 0, "missed": 0}

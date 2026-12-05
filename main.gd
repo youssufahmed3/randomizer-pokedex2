@@ -29,6 +29,7 @@ var statics = []
 var trades = []
 var tm_moves = {}   # "TM01" -> move name
 var shop_items = {} # "ITEM" -> [shop names]
+var tutor_moves = [] # Move per tutor slot, in tutor table order (see tutor_locations.json)
 var generation = 4  # Of the loaded log's game (type chart rules)
 var tm_by_move = {} # normalized move -> "TM01"
 
@@ -1029,6 +1030,8 @@ func _build_extra_screens():
 	add_child(nuzlocke_screen)
 	move_child(nuzlocke_screen, item_screen.get_index() + 1)
 	nuzlocke_screen.setup(self)
+	nuzlocke_screen.live.updated.connect(item_screen.on_live_updated) # ITEMS and ROUTES follow where you are
+	nuzlocke_screen.live.updated.connect(route_screen.on_live_updated)
 	_layout_tab_buttons()
 	trainer_screen.refresh()
 	route_screen.refresh()
@@ -1043,6 +1046,7 @@ func _parse_extra_sections(content: String):
 	trades = LogParser.parse_trades(content)
 	tm_moves = LogParser.parse_tm_moves(content)
 	shop_items = LogParser.parse_shops(content)
+	tutor_moves = LogParser.parse_tutor_moves(content)
 	version_group = LogParser.get_version_group(content)
 	generation = TypeChart.generation_from_version_group(version_group)
 	tm_by_move = {}

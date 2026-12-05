@@ -113,18 +113,20 @@ func _group_versions(list: Array) -> Array:
 
 func _add_versions(parent: TreeItem, group: Array):
 	var item = _add_trainer(parent, group[0], false)
-	item.set_text(1, "%s  x%d" % [group[0].name, group.size()])
+	var rival = group[0].tag == "RIVAL"
+	var yours = main.nuzlocke_screen.rival_version() if rival and group.size() == 3 and main.nuzlocke_screen else -1
+	item.set_text(1, ("Rival (%s)  x%d" if rival else "%s  x%d") % [group[0].name, group.size()])
 	for child in item.get_children():
 		child.free()
 	for i in group.size():
 		var version = tree.create_item(item)
-		version.set_text(0, "Version %d   (trainer #%d)" % [i + 1, group[i].id])
+		version.set_text(0, "Version %d   (trainer #%d)%s" % [i + 1, group[i].id, "  - vs your starter" if i == yours else ""])
 		version.set_expand_right(0, true)
 		version.set_custom_color(0, COLOR_DIM)
 		version.set_metadata(1, {"kind": "trainer"})
 		for mon in group[i].team:
 			_add_mon(version, mon)
-		version.collapsed = i > 0 # First one open
+		version.collapsed = i != (yours if yours >= 0 else 0) # Yours open (else the first)
 
 func _matches(t: Dictionary, query: String) -> bool:
 	if query.is_empty():

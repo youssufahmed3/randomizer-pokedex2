@@ -1,6 +1,6 @@
 class_name NuzlockeScreen
 extends Node2D
-## NUZLOCKE tab: your party and PC boxes live from DeSmuME (desmume_bridge.lua), checked against the
+## NUZLOCKE tab: your party and PC boxes live from DeSmuME (read by LiveLink), checked against the
 ## next boss: who answers each of its Pokemon, who it threatens, the team's shared weaknesses, what the
 ## team can't hit super-effectively, and anyone over the level cap. New catches are logged on the
 ## ROUTES tracker by where they were met.
@@ -12,6 +12,7 @@ const COLOR_TEXT = Color(0.91, 0.902, 0.875)
 const COLOR_GOOD = Color(0.55, 0.85, 0.45)
 const COLOR_BAD = Color(0.9, 0.45, 0.4)
 const LOCATION_NAMES_PATH = "res://location_names.json"
+const ZONE_PLACES_PATH = "res://zone_places.json" # Version group -> place name id per map id
 # DeSmuME game code (first 3 letters) -> PokeAPI version group, to check the emulator runs this log's game
 const GAME_GROUPS = {"ADA": "8", "APA": "8", "CPU": "9", "IPK": "10", "IPG": "10",
 	"IRB": "11", "IRA": "11", "IRE": "14", "IRD": "14"}
@@ -22,7 +23,6 @@ const TRACKER_KEY = "nuzlocke" # main.tracker entry holding this tab's state (se
 var main: Node
 var live: LiveLink
 var status: RichTextLabel
-var script_button: Button
 var boss_picker: OptionButton
 var slots: Array[Button] = []
 var tree: Tree
@@ -33,9 +33,15 @@ var _bosses = []           # [{name, cap, trainer}] in level order
 var _form_keys = {}        # "dex:form" -> pokedex key
 var _move_by_id = {}       # move id -> move_data entry (the log's randomized move)
 var _location_names = {}   # version group -> [names]
+var _zone_places = {}      # version group -> [place name id per map id]
 var _party = []            # [{key, level, hp, max_hp, moves: [move entries], pid}] shown in the slots
 var _box = []              # [{key, box, slot}]
 var _snapshot_sig = ""
+var _open = {}             # Section id -> open, for sections you opened or closed (kept across redraws)
+var _building = false      # Drawing the list: folds now aren't clicks
+var _boss_title = ""
+# Sections' first look. The boss team starts hidden (no spoilers) and that choice is saved with the run.
+const DEFAULT_OPEN = {"boss": false, "moves": true, "weak": true, "coverage": true, "box": false}
 
 func setup(main_node: Node):
 	main = main_node
@@ -47,24 +53,19 @@ func setup(main_node: Node):
 		var parsed = JSON.parse_string(f.get_as_text())
 		if parsed is Dictionary:
 			_location_names = parsed
+	f = FileAccess.open(ZONE_PLACES_PATH, FileAccess.READ)
+	if f:
+		var parsed = JSON.parse_string(f.get_as_text())
+		if parsed is Dictionary:
+			_zone_places = parsed
 
 	status = RichTextLabel.new()
 	status.bbcode_enabled = true
 	status.scroll_active = false
 	status.position = Vector2(12, 184)
-	status.size = Vector2(424, 44)
+	status.size = Vector2(576, 44)
 	status.add_theme_font_size_override("normal_font_size", 16)
 	add_child(status)
-
-	script_button = Button.new()
-	script_button.text = "LUA SCRIPT"
-	script_button.theme_type_variation = &"FilterChip"
-	script_button.focus_mode = Control.FOCUS_NONE
-	script_button.tooltip_text = "Show desmume_bridge.lua. In DeSmuME: Tools > Lua Scripting > New Lua Script Window, then Browse to it."
-	script_button.position = Vector2(444, 189)
-	script_button.size = Vector2(144, 32)
-	script_button.pressed.connect(_show_script)
-	add_child(script_button)
 
 	boss_picker = OptionButton.new()
 	boss_picker.focus_mode = Control.FOCUS_NONE
@@ -105,6 +106,7 @@ func setup(main_node: Node):
 		tree.set_column_expand(col, false)
 		tree.set_column_custom_minimum_width(col, 70)
 	tree.item_selected.connect(_on_item_selected)
+	tree.item_collapsed.connect(_on_item_collapsed)
 	add_child(tree)
 
 	summary = Label.new()
@@ -145,23 +147,48 @@ func _state() -> Dictionary:
 		main.tracker[TRACKER_KEY] = {"status": "meta", "seen": [], "boss": "", "party": [], "box": []}
 	return main.tracker[TRACKER_KEY]
 
+# The rival logs one team per starter you could pick, in starter order, and takes the starter after
+# yours (the one strong against it: Chimchar -> Piplup, Cyndaquil -> Totodile). Returns which of the
+# three versions you'll face, from the starter on ROUTES (auto-logged from DeSmuME), or -1 if unknown.
+func rival_version() -> int:
+	var mine: String = main.tracker.get("starter", {}).get("pokemon", "").to_lower()
+	if mine.is_empty() or main.starters.size() != 3:
+		return -1
+	for i in 3:
+		if main.starters[i].to_lower() == mine:
+			return (i + 1) % 3
+	return -1
+
+# What to call a boss: the rival's log name is the game's stand-in (Barry shows as "PKMN Trainer Cedric").
+static func boss_label(t: Dictionary) -> String:
+	return "Rival" if t.get("tag", "") == "RIVAL" else t.name
+
 func _build_boss_list():
 	_bosses = []
-	var seen = {}
+	# Same battle logged more than once (rival per-starter teams, B2W2 Challenge Mode): group them
+	var groups = {}
+	var order = []
 	for t in main.trainers:
 		if not t.boss or t.team.is_empty():
 			continue
-		var cap: int = main.level_caps.get(t.name, t.max_level)
 		var id = "%s|%d" % [t.name, t.max_level]
-		if seen.has(id):
-			continue # Rival per-starter teams / Challenge Mode copies: the first one is enough
-		seen[id] = true
-		_bosses.append({"name": t.name, "cap": cap, "trainer": t})
+		if not groups.has(id):
+			groups[id] = []
+			order.append(id)
+		groups[id].append(t)
+	var version = rival_version()
+	for id in order:
+		var group: Array = groups[id]
+		var t: Dictionary = group[0]
+		if t.tag == "RIVAL" and group.size() == 3 and version >= 0:
+			t = group[version] # The team you'll actually face
+		var cap: int = main.level_caps.get(t.name, t.max_level)
+		_bosses.append({"name": t.name, "label": boss_label(t), "cap": cap, "trainer": t})
 	_bosses.sort_custom(func(a, b): return a.cap < b.cap if a.cap != b.cap else a.trainer.max_level < b.trainer.max_level)
 	boss_picker.clear()
 	boss_picker.add_item("Next boss: automatic")
 	for b in _bosses:
-		boss_picker.add_item("Cap %d   %s" % [b.cap, b.name])
+		boss_picker.add_item("Cap %d   %s" % [b.cap, b.label])
 	var saved: String = _state().get("boss", "") if main.is_log_loaded else ""
 	var index = 0
 	for i in _bosses.size():
@@ -193,6 +220,21 @@ func _current_boss() -> Dictionary:
 func _live_group() -> String:
 	return GAME_GROUPS.get(live.game_code.substr(0, 3), "")
 
+# The place the player is in (e.g. "Route 203"), live from DeSmuME; "" when unknown (game not followed,
+# not one that reports its map, or between maps). ITEMS and ROUTES pin it.
+func current_place() -> String:
+	if not live.has_data() or live.map_id < 0 or not _live_matches_log():
+		return ""
+	var zones: Array = _zone_places.get(main.version_group, [])
+	var names: Array = _location_names.get(main.version_group, [])
+	if live.map_id >= zones.size() or int(zones[live.map_id]) >= names.size():
+		return ""
+	var place: String = names[int(zones[live.map_id])]
+	return "" if place == "Mystery Zone" else place # Place name 0: special maps, the moment between maps
+
+static func norm_place(name: String) -> String:
+	return name.to_lower().replace("’", "'").replace("é", "e").strip_edges()
+
 func _live_matches_log() -> bool:
 	return main.is_log_loaded and not _live_group().is_empty() and _live_group() == main.version_group
 
@@ -200,11 +242,14 @@ func _on_live_updated():
 	if not main.is_log_loaded or not _live_matches_log():
 		_update_status()
 		return
-	_take_live()
-	_render()
+	if _take_live():
+		_render()
+	else:
+		_update_status() # Nothing to redraw: keeps what you opened or closed, and the scroll position
 
 # Live party/boxes -> this tab's lists; logs new catches and saves a snapshot for when DeSmuME is closed.
-func _take_live():
+# Returns whether anything shown here changed.
+func _take_live() -> bool:
 	_party = []
 	for mon in live.party:
 		if mon.egg:
@@ -224,6 +269,10 @@ func _take_live():
 		main.save_tracker()
 		if logged and main.route_screen:
 			main.route_screen.refresh()
+		if logged:
+			_build_boss_list() # The starter may just have been logged: the rival's team follows it
+		return true
+	return false
 
 func _party_entry(mon: Dictionary) -> Dictionary:
 	return {"key": _key_for(mon), "level": int(mon.get("level", 0)), "hp": int(mon.get("hp", 0)),
@@ -334,17 +383,27 @@ func _render():
 	var boss = _current_boss()
 	var cap: int = boss.get("cap", 0)
 	# Automatic picks the first level cap at or above your strongest Pokemon
-	boss_picker.set_item_text(0, "Auto: %s  (cap %d)" % [boss.name, cap] if not boss.is_empty() else "Next boss: automatic")
+	boss_picker.set_item_text(0, "Auto: %s  (cap %d)" % [boss.label, cap] if not boss.is_empty() else "Next boss: automatic")
 	for i in 6:
 		_draw_slot(slots[i], _party[i] if i < _party.size() else {}, cap)
+	_building = true
 	tree.clear()
+	_build_list(boss, cap)
+	_building = false
+	var over = _party.filter(func(m): return cap > 0 and m.level > cap).size()
+	var parts = ["%d in party" % _party.size(), "%d in PC" % _box.size()]
+	if cap > 0:
+		parts.append(("%d OVER THE CAP (%d)" % [over, cap]) if over > 0 else "level cap %d" % cap)
+	summary.text = "  -  ".join(parts) if main.is_log_loaded else ""
+	summary.add_theme_color_override("font_color", COLOR_BAD if over > 0 else COLOR_DIM)
+
+func _build_list(boss: Dictionary, cap: int):
 	var root = tree.create_item()
 	if not main.is_log_loaded:
-		_add_header(root, "Load a log, then run desmume_bridge.lua in DeSmuME").set_custom_color(0, COLOR_DIM)
-		summary.text = ""
+		_add_header(root, "Load a log, then play it in DeSmuME").set_custom_color(0, COLOR_DIM)
 		return
 	if _party.is_empty():
-		_add_header(root, "No party yet: start the Lua script in DeSmuME (LUA SCRIPT button)").set_custom_color(0, COLOR_DIM)
+		_add_header(root, "No party yet: start DeSmuME and load your game").set_custom_color(0, COLOR_DIM)
 	else:
 		if not boss.is_empty():
 			_add_boss_section(root, boss)
@@ -352,12 +411,39 @@ func _render():
 		_add_weakness_section(root)
 		_add_coverage_section(root)
 	_add_box_section(root)
-	var over = _party.filter(func(m): return cap > 0 and m.level > cap).size()
-	var parts = ["%d in party" % _party.size(), "%d in PC" % _box.size()]
-	if cap > 0:
-		parts.append(("%d OVER THE CAP (%d)" % [over, cap]) if over > 0 else "level cap %d" % cap)
-	summary.text = "  -  ".join(parts)
-	summary.add_theme_color_override("font_color", COLOR_BAD if over > 0 else COLOR_DIM)
+
+# Whether a section is open: what you last chose, else its default.
+func _is_open(id: String) -> bool:
+	if id == "boss":
+		return bool(_state().get("show_boss", false))
+	if _open.has(id):
+		return _open[id]
+	if DEFAULT_OPEN.has(id):
+		return DEFAULT_OPEN[id]
+	return not id.begins_with("moves:") # A party member's moves start closed; boss Pokemon and boxes open
+
+# Makes a row a section you can open and close (click it or its arrow); remembers the choice.
+func _foldable(item: TreeItem, id: String, clickable := true):
+	item.set_metadata(0, id)
+	if clickable:
+		item.set_metadata(1, {"kind": "section"})
+		item.set_selectable(0, true)
+		item.set_selectable(1, true)
+	item.collapsed = not _is_open(id)
+
+func _boss_header_text(collapsed: bool) -> String:
+	return _boss_title + ("  - click to show" if collapsed else "")
+
+func _on_item_collapsed(item: TreeItem):
+	var id = item.get_metadata(0)
+	if _building or not id is String:
+		return
+	if id == "boss":
+		_state().show_boss = not item.collapsed
+		main.save_tracker()
+		item.set_text(0, _boss_header_text(item.collapsed))
+	else:
+		_open[id] = not item.collapsed
 
 func _draw_slot(slot: Button, m: Dictionary, cap: int):
 	slot.icon = null
@@ -424,10 +510,10 @@ func _attacks(m: Dictionary) -> Array:
 	return out
 
 func _add_boss_section(root: TreeItem, boss: Dictionary):
-	var header = _add_header(root, "VS %s  (CAP %d)" % [boss.name.to_upper(), boss.cap])
-	header.set_selectable(0, true)
-	header.set_metadata(1, {"kind": "section"})
+	_boss_title = "VS %s  (CAP %d)" % [boss.label.to_upper(), boss.cap]
+	var header = _add_header(root, _boss_title)
 	var gen: int = main.generation
+	var index = 0
 	for mon in boss.trainer.team:
 		var key: String = mon.name.to_upper()
 		var row = _add_mon_row(header, "Lv%d" % mon.level, key)
@@ -472,7 +558,10 @@ func _add_boss_section(root: TreeItem, boss: Dictionary):
 			_add_note(row, "Answers: " + ", ".join(answers.slice(0, 3).map(func(a): return a[1])), COLOR_GOOD)
 		if not threats.is_empty():
 			_add_note(row, "Threatens: " + ", ".join(threats), COLOR_BAD)
-		row.collapsed = false
+		_foldable(row, "boss:%d" % index, false)
+		index += 1
+	_foldable(header, "boss")
+	header.set_text(0, _boss_header_text(header.collapsed))
 
 static func _mult_text(mult: float) -> String:
 	return "4" if is_equal_approx(mult, 4.0) else ("2" if is_equal_approx(mult, 2.0) else str(mult))
@@ -498,7 +587,8 @@ func _add_moves_section(root: TreeItem, cap: int):
 			item.set_custom_color(3, COLOR_DIM)
 			for col in tree.columns:
 				item.set_selectable(col, false)
-		row.collapsed = true
+		_foldable(row, "moves:" + m.key, false)
+	_foldable(header, "moves")
 
 func _add_weakness_section(root: TreeItem):
 	var header = _add_header(root, "TEAM WEAKNESSES")
@@ -531,6 +621,7 @@ func _add_weakness_section(root: TreeItem):
 		item.set_custom_color(3, COLOR_DIM)
 		for col in tree.columns:
 			item.set_selectable(col, false)
+	_foldable(header, "weak")
 
 func _add_coverage_section(root: TreeItem):
 	var header = _add_header(root, "COVERAGE")
@@ -547,11 +638,11 @@ func _add_coverage_section(root: TreeItem):
 		_add_note(header, "Your moves hit every type super-effectively", COLOR_GOOD)
 	else:
 		_add_note(header, "Nothing super-effective against: " + ", ".join(missing), COLOR_BAD)
+	_foldable(header, "coverage")
 
 func _add_box_section(root: TreeItem):
 	var header = _add_header(root, "PC BOXES (%d)" % _box.size())
-	header.set_selectable(0, true)
-	header.set_metadata(1, {"kind": "section"})
+	_foldable(header, "box")
 	if _box.is_empty():
 		_add_note(header, "Nothing in your PC yet" if live.has_data() or not _party.is_empty() else "Waiting for DeSmuME", COLOR_DIM)
 		return
@@ -564,9 +655,8 @@ func _add_box_section(root: TreeItem):
 			box_item.set_text(0, "BOX %d" % b.box)
 			box_item.set_expand_right(0, true)
 			box_item.set_custom_color(0, COLOR_DIM)
-			box_item.set_metadata(1, {"kind": "section"})
+			_foldable(box_item, "box:%d" % b.box)
 		_add_mon_row(box_item, "#%d" % b.slot, b.key)
-	header.collapsed = true
 
 # --- Status line ------------------------------------------------------------------
 
@@ -575,8 +665,8 @@ func _update_status():
 		return
 	var dim = COLOR_DIM.to_html(false)
 	if not live.has_data():
-		status.text = "[color=#%s]NOT CONNECTED[/color]\n[color=#%s]Run %s in DeSmuME (Tools > Lua Scripting)[/color]" % [
-			COLOR_BAD.to_html(false), dim, LiveLink.SCRIPT_NAME]
+		status.text = "[color=#%s]NOT CONNECTED[/color]\n[color=#%s]Start DeSmuME and load your game: it's picked up automatically[/color]" % [
+			COLOR_BAD.to_html(false), dim]
 		return
 	var game = GAME_NAMES.get(_live_group(), live.game_code)
 	if not _live_matches_log():
@@ -588,15 +678,8 @@ func _update_status():
 			COLOR_GOOD.to_html(false), game, dim]
 	else:
 		var ago = int(Time.get_ticks_msec() / 1000.0 - live.last_update)
-		status.text = "[color=#%s]PAUSED[/color]  %s\n[color=#%s]No update for %ds (emulator paused or script stopped)[/color]" % [
+		status.text = "[color=#%s]PAUSED[/color]  %s\n[color=#%s]No update for %ds (emulator paused)[/color]" % [
 			COLOR_GOLD.to_html(false), game, dim, ago]
-
-func _show_script():
-	var path = LiveLink.install_script(main._get_app_folder())
-	if path.is_empty():
-		status.text = "[color=#%s]Couldn't write %s next to the app[/color]" % [COLOR_BAD.to_html(false), LiveLink.SCRIPT_NAME]
-		return
-	OS.shell_show_in_file_manager(ProjectSettings.globalize_path(path))
 
 # --- Clicks -------------------------------------------------------------------------
 
