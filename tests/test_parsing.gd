@@ -61,20 +61,30 @@ func _test_log(path: String):
 		tms.size(), shops.size(), parser.wild_areas.size()])
 
 func _test_item_data():
-	print("platinum_items.json")
-	var data = JSON.parse_string(FileAccess.get_file_as_string("res://platinum_items.json"))
+	# [file, item ball scripts, hidden items] in the vanilla games the data was built from
+	for spec in [["platinum_items.json", 328, 257], ["hgss_items.json", 256, 231],
+			["bw_items.json", 307, 177], ["b2w2_items.json", 401, 213]]:
+		_test_item_file(spec[0], spec[1], spec[2])
+
+func _test_item_file(file: String, ball_slots: int, hidden_slots: int):
+	print(file)
+	var data = JSON.parse_string(FileAccess.get_file_as_string("res://" + file))
 	_check(data is Dictionary and not data.get("locations", []).is_empty(), "item data loads")
 	if not data is Dictionary:
 		return
 	var balls = 0
 	var hidden = 0
+	var noted = 0
 	for loc in data.locations:
 		for item in loc.items:
 			if item.kind == "ball":
 				balls += 1
-				_check(int(item.slot) < 328, "item ball slot in range (%s)" % loc.name)
+				_check(int(item.slot) < ball_slots, "item ball slot in range (%s)" % loc.name)
 			elif item.kind == "hidden":
 				hidden += 1
-				_check(int(item.slot) < 257, "hidden item slot in range (%s)" % loc.name)
-	_check(balls > 300 and hidden > 200, "field item counts (%d balls, %d hidden)" % [balls, hidden])
-	print("  %d locations, %d item balls, %d hidden items" % [data.locations.size(), balls, hidden])
+				_check(int(item.slot) < hidden_slots, "hidden item slot in range (%s)" % loc.name)
+			if item.kind != "other" and not item.desc.is_empty():
+				noted += 1
+	_check(balls > ball_slots * 0.8 and hidden > hidden_slots * 0.8, "field item counts (%d balls, %d hidden)" % [balls, hidden])
+	_check(noted > (balls + hidden) * 0.9, "most field items have a walkthrough note (%d of %d)" % [noted, balls + hidden])
+	print("  %d locations, %d item balls, %d hidden items, %d with notes" % [data.locations.size(), balls, hidden, noted])

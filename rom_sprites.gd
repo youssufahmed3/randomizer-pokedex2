@@ -15,14 +15,20 @@ var _pokegra: Array = []   # PackedByteArray per file: species*6 + [f.back, m.ba
 var _otherpoke: Array = [] # Gen 4: alternate form images / palettes. Gen 5: Pokemon stats (for form sprite offsets)
 var _cache := {}           # "dex:form:shiny" -> ImageTexture
 
-# Platinum field items as they are in this ROM (randomized or not), in the order UPR uses:
-var field_items: Array = []  # item id per script in scr_seq file 404 (-1 = not an item ball script)
-var hidden_items: Array = [] # item id per entry of the hidden item table in arm9
+# Field items as they are in this ROM (randomized or not), in the slots UPR uses (Platinum, HGSS, BW, B2W2):
+var field_items: Array = []  # item id per script in the item ball script file (-1 = not an item ball script)
+var hidden_items: Array = [] # Gen 4: item id per hidden item table entry (arm9). Gen 5: per hidden item script
 
-const PT_ITEM_SCRIPT_FILE = 404
-const SCRIPT_SET_VAR = 0x28
-const SCRIPT_ITEM_VAR = 0x8008
 const SCRIPT_LIST_END = 0xFD13
+# [scripts NARC, item ball script file, hidden item script file or -1 (= arm9 table), byte offset of the
+#  SetVar command in a script, ball SetVar command, ball variable, hidden SetVar command, hidden variable]
+const FIELD_ITEM_SOURCES = {
+	Game.PT: ["fielddata/script/scr_seq.narc", 404, -1, 0, 0x28, 0x8008, 0, 0],
+	Game.HGSS: ["a/0/1/2", 141, -1, 0, 0x29, 0x8008, 0, 0],
+	Game.BW: ["a/0/5/7", 864, 865, 2, 0x28, 0x800C, 0x2A, 0x8000],
+	Game.BW2: ["a/0/5/6", 1240, 1241, 2, 0x28, 0x800C, 0x2A, 0x8000],
+}
+const HGSS_HIDDEN_TABLE_MIN = 0xF0000 # Every HGSS release keeps its hidden item table past this point in arm9
 
 const GAME_CODES = {
 	"ADA": Game.DP, "APA": Game.DP, "CPU": Game.PT, "IPK": Game.HGSS, "IPG": Game.HGSS,
@@ -78,44 +84,98 @@ func load_rom(path: String) -> bool:
 		narcs.append(files)
 	_pokegra = narcs[0]
 	_otherpoke = narcs[1]
-	if game == Game.PT:
-		_read_platinum_field_items(f, header, fnt, fat)
+	if FIELD_ITEM_SOURCES.has(game):
+		_read_field_items(f, header, fnt, fat)
 	if _pokegra.size() < (max_dex() + 1) * (20 if is_gen5() else 6):
 		error = "Sprite archive is smaller than expected"
 		return false
 	return true
 
-# Item balls: each script in the item script file starts with "SetVar 0x8008, item".
-# Hidden items: a table of {u16 item, u8 qty, u8 range, u16 pad, u16 flag index} in arm9; found by
-# its first flag indexes (0, 1, 2, 3) so every Platinum region/revision works.
-func _read_platinum_field_items(f: FileAccess, header: PackedByteArray, fnt: PackedByteArray, fat: PackedByteArray):
+# Item balls: each script in the item ball script file is "SetVar var, item". Hidden items are the
+# same in Gen 5; in Gen 4 they're a table of {u16 item, u8 qty, u8 range, u16 pad, u16 flag} in arm9,
+# found by its first two flags (0, 1) so every region/revision works. HGSS compresses arm9.
+func _read_field_items(f: FileAccess, header: PackedByteArray, fnt: PackedByteArray, fat: PackedByteArray):
 	field_items = []
 	hidden_items = []
-	var file_id = _find_file(fnt, "fielddata/script/scr_seq.narc")
-	if file_id >= 0:
-		f.seek(fat.decode_u32(file_id * 8))
-		var scripts = _parse_narc(f.get_buffer(fat.decode_u32(file_id * 8 + 4) - fat.decode_u32(file_id * 8)))
-		var data: PackedByteArray = _get_file(scripts, PT_ITEM_SCRIPT_FILE)
-		var o = 0
-		while o + 4 <= data.size() and data.decode_u16(o) != SCRIPT_LIST_END:
-			var target = o + 4 + data.decode_s32(o)
-			o += 4
-			if target >= 0 and target + 6 <= data.size() and data.decode_u16(target) == SCRIPT_SET_VAR and data.decode_u16(target + 2) == SCRIPT_ITEM_VAR:
-				field_items.append(data.decode_u16(target + 4))
-			else:
-				field_items.append(-1)
+	var src: Array = FIELD_ITEM_SOURCES[game]
+	var file_id = _find_file(fnt, src[0])
+	if file_id < 0:
+		return
+	f.seek(fat.decode_u32(file_id * 8))
+	var scripts = _parse_narc(f.get_buffer(fat.decode_u32(file_id * 8 + 4) - fat.decode_u32(file_id * 8)))
+	field_items = _script_items(_get_file(scripts, src[1]), src[3], src[4], src[5])
+	if src[2] >= 0:
+		hidden_items = _script_items(_get_file(scripts, src[2]), src[3], src[6], src[7])
+		return
 	f.seek(header.decode_u32(0x20))
 	var arm9 = f.get_buffer(header.decode_u32(0x2C))
-	for off in range(0, arm9.size() - 64, 4):
-		if arm9.decode_u16(off + 6) != 0 or arm9.decode_u16(off + 4) != 0 or arm9[off + 2] != 1:
+	var scan_from = 0
+	if game == Game.HGSS:
+		arm9 = _blz_decompress(arm9, HGSS_HIDDEN_TABLE_MIN)
+		scan_from = HGSS_HIDDEN_TABLE_MIN
+	for off in range(scan_from, arm9.size() - 64, 4):
+		if arm9.decode_u16(off + 6) != 0 or arm9.decode_u16(off + 14) != 1 or arm9.decode_u16(off + 4) != 0 				or arm9.decode_u16(off + 12) != 0 or arm9[off + 2] < 1 or arm9[off + 10] < 1:
 			continue
-		if arm9.decode_u16(off + 14) == 1 and arm9.decode_u16(off + 22) == 2 and arm9.decode_u16(off + 30) == 3 \
-				and arm9.decode_u16(off + 12) == 0 and arm9.decode_u16(off + 20) == 0:
-			var i = off
-			while i + 8 <= arm9.size() and arm9.decode_u16(i + 4) == 0 and arm9[i + 2] >= 1:
-				hidden_items.append(arm9.decode_u16(i))
-				i += 8
-			break
+		var items = []
+		var i = off
+		while i + 8 <= arm9.size() and arm9.decode_u16(i + 4) == 0 and arm9[i + 2] >= 1:
+			items.append(arm9.decode_u16(i))
+			i += 8
+		if items.size() > 150:
+			hidden_items = items
+			return
+
+# Item id per script in an item script file (-1 where the script doesn't start with "SetVar var, item").
+func _script_items(data: PackedByteArray, at: int, command: int, variable: int) -> Array:
+	var items = []
+	var o = 0
+	var first = data.size()
+	while o + 4 <= first and data.decode_u16(o) != SCRIPT_LIST_END:
+		var target = o + 4 + data.decode_s32(o)
+		first = mini(first, target)
+		o += 4
+		if target >= 0 and target + at + 6 <= data.size() and data.decode_u16(target + at) == command 				and data.decode_u16(target + at + 2) == variable:
+			items.append(data.decode_u16(target + at + 4))
+		else:
+			items.append(-1)
+	return items
+
+# Backward LZ (compressed arm9). Decodes from the end and stops once everything from `keep_from` on is
+# decoded; bytes before that are left as they are (not needed).
+static func _blz_decompress(data: PackedByteArray, keep_from: int = 0) -> PackedByteArray:
+	var n = data.size()
+	if n < 8:
+		return data
+	var inc_len = data.decode_u32(n - 4)
+	var hdr_len = data[n - 5]
+	var enc_len = data.decode_u32(n - 8) & 0xFFFFFF
+	if inc_len == 0 or hdr_len < 8 or enc_len > n:
+		return data
+	var out = data.duplicate()
+	out.resize(n + inc_len)
+	var src = n - hdr_len
+	var dst = n + inc_len
+	var stop = n - enc_len
+	while src > stop and dst > keep_from:
+		src -= 1
+		var flags = data[src]
+		for bit in 8:
+			if src <= stop:
+				break
+			if flags & 0x80:
+				src -= 2
+				var b1 = data[src + 1]
+				var count = (b1 >> 4) + 3
+				var disp = (((b1 & 0xF) << 8) | data[src]) + 3
+				for k in count:
+					dst -= 1
+					out[dst] = out[dst + disp]
+			else:
+				src -= 1
+				dst -= 1
+				out[dst] = data[src]
+			flags = (flags << 1) & 0xFF
+	return out
 
 func has_field_items() -> bool:
 	return not field_items.is_empty()

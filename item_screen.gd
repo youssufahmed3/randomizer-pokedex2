@@ -4,7 +4,10 @@ extends Node2D
 ## takes to reach it. Field items show what's really there when the ROM is loaded (UPR doesn't log
 ## field items). Click an item to tick it off; progress is saved with the run's tracker.
 
-const DATA_PATH = "res://platinum_items.json"
+# Item data per PokeAPI version group (what the log's game is detected as). Black/White and
+# Black 2/White 2 share their files: the item spots are the same in both versions.
+const DATA_PATHS = {"9": "res://platinum_items.json", "10": "res://hgss_items.json",
+	"11": "res://bw_items.json", "14": "res://b2w2_items.json"}
 const COLOR_GOLD = Color(0.898, 0.796, 0.302)
 const COLOR_DIM = Color(0.541, 0.565, 0.6)
 const COLOR_HEADER_BG = Color(0.145, 0.165, 0.196)
@@ -21,14 +24,10 @@ var hide_chip: Button
 var tree: Tree
 var summary: Label
 var _data := {}
+var _data_group := "" # Version group _data was loaded for
 
 func setup(main_node: Node):
 	main = main_node
-	var f = FileAccess.open(DATA_PATH, FileAccess.READ)
-	if f:
-		var parsed = JSON.parse_string(f.get_as_text())
-		if parsed is Dictionary:
-			_data = parsed
 
 	filter_edit = LineEdit.new()
 	filter_edit.placeholder_text = "Find a place, item or move (e.g. Surf)..."
@@ -73,7 +72,17 @@ func setup(main_node: Node):
 	add_child(summary)
 
 func _supported() -> bool:
-	return not _data.is_empty() and main.is_log_loaded and main.version_group == "9" # Platinum
+	if not main.is_log_loaded:
+		return false
+	if _data_group != main.version_group:
+		_data_group = main.version_group
+		_data = {}
+		var f = FileAccess.open(DATA_PATHS.get(_data_group, ""), FileAccess.READ) if DATA_PATHS.has(_data_group) else null
+		if f:
+			var parsed = JSON.parse_string(f.get_as_text())
+			if parsed is Dictionary:
+				_data = parsed
+	return not _data.is_empty()
 
 func _rom_ready() -> bool:
 	return main.rom_sprites.is_loaded() and main.rom_sprites.has_field_items()
@@ -113,7 +122,7 @@ func refresh():
 	var root = tree.create_item()
 	if not _supported():
 		var msg = "Load a log to see items" if not main.is_log_loaded else \
-			"Item locations are Platinum-only for now"
+			"Item locations: Platinum, HGSS, BW and B2W2 only"
 		_add_header(root, msg).set_custom_color(0, COLOR_DIM)
 		summary.text = ""
 		return
