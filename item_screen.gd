@@ -113,7 +113,7 @@ func refresh():
 	var root = tree.create_item()
 	if not _supported():
 		var msg = "Load a log to see items" if not main.is_log_loaded else \
-			"Item locations are only available for Platinum so far"
+			"Item locations are Platinum-only for now"
 		_add_header(root, msg).set_custom_color(0, COLOR_DIM)
 		summary.text = ""
 		return
@@ -166,6 +166,7 @@ func _add_header(parent: TreeItem, text: String) -> TreeItem:
 	var item = tree.create_item(parent)
 	item.set_text(0, text)
 	item.set_custom_color(0, COLOR_GOLD)
+	item.set_expand_right(0, true)
 	for col in tree.columns:
 		item.set_custom_bg_color(col, COLOR_HEADER_BG)
 		item.set_selectable(col, false)

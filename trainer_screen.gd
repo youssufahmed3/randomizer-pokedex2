@@ -75,8 +75,9 @@ func refresh():
 
 	var query = filter_edit.text.strip_edges().to_lower()
 	var shown = trainers.filter(func(t): return _matches(t, query))
-	var bosses = _group_versions(shown.filter(func(t): return t.boss))
-	bosses.sort_custom(func(a, b): return a[0].max_level < b[0].max_level if a[0].max_level != b[0].max_level else a[0].id < b[0].id)
+	var boss_list = shown.filter(func(t): return t.boss)
+	boss_list.sort_custom(func(a, b): return a.max_level < b.max_level if a.max_level != b.max_level else (a.name < b.name if a.name != b.name else a.id < b.id))
+	var bosses = _group_versions(boss_list)
 
 	if not bosses.is_empty():
 		var header = _add_header(root, "BOSSES (%d)" % bosses.size())
@@ -96,13 +97,14 @@ func refresh():
 		none.set_custom_color(0, COLOR_DIM)
 	summary.text = "%d trainers  -  %d bosses  -  click a Pokemon to open it" % [trainers.size(), trainers.filter(func(t): return t.boss).size()]
 
-# The same battle logged several times in a row (the rival has one team per starter you could pick)
-# -> [[t1, t2, t3], [t4], ...]
+# The same battle logged more than once: the rival has one team per starter you could pick, and
+# Black 2/White 2 logs a separate Challenge Mode team for each boss. Same name + same top level
+# next to each other once sorted -> [[t1, t2, t3], [t4], ...]
 func _group_versions(list: Array) -> Array:
 	var groups = []
 	for t in list:
 		var last = groups.back() if not groups.is_empty() else null
-		if last != null and last[0].name == t.name and last[0].max_level == t.max_level and t.id - last.back().id <= 2:
+		if last != null and last[0].name == t.name and last[0].max_level == t.max_level:
 			last.append(t)
 		else:
 			groups.append([t])
@@ -115,7 +117,7 @@ func _add_versions(parent: TreeItem, group: Array):
 		child.free()
 	for i in group.size():
 		var version = tree.create_item(item)
-		version.set_text(0, "Version %d" % (i + 1))
+		version.set_text(0, "Version %d   (trainer #%d)" % [i + 1, group[i].id])
 		version.set_expand_right(0, true)
 		version.set_custom_color(0, COLOR_DIM)
 		version.set_metadata(1, {"kind": "trainer"})
