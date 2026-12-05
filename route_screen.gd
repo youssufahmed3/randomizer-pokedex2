@@ -17,6 +17,7 @@ var main: Node
 var filter_edit: LineEdit
 var summary: Label
 var tree: Tree
+var card: Panel
 var menu: PopupMenu
 var _menu_context = {} # {area, pokemon}
 var _dots_icon: Texture2D
@@ -34,7 +35,7 @@ func setup(main_node: Node):
 	filter_edit.text_changed.connect(func(_t): refresh())
 	add_child(filter_edit)
 
-	var card = Panel.new()
+	card = Panel.new()
 	card.position = Vector2(12, 232)
 	card.size = Vector2(576, 530)
 	add_child(card)
@@ -256,3 +257,9 @@ static func _make_dots_icon() -> Texture2D:
 			img.set_pixel(x, y, Color(0.75, 0.77, 0.8))
 	img.resize(20, 4, Image.INTERPOLATE_NEAREST)
 	return ImageTexture.create_from_image(img)
+
+# Extra window height (beyond the 800px design) goes to the list.
+func fit_height(extra: float):
+	card.size.y = 530 + extra
+	tree.size.y = 522 + extra
+	summary.position.y = 766 + extra

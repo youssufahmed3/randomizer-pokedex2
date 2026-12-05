@@ -22,6 +22,7 @@ var main: Node
 var filter_edit: LineEdit
 var hide_chip: Button
 var tree: Tree
+var card: Panel
 var summary: Label
 var _data := {}
 var _data_group := "" # Version group _data was loaded for
@@ -48,7 +49,7 @@ func setup(main_node: Node):
 	hide_chip.toggled.connect(func(_on): refresh())
 	add_child(hide_chip)
 
-	var card = Panel.new()
+	card = Panel.new()
 	card.position = Vector2(12, 232)
 	card.size = Vector2(576, 530)
 	add_child(card)
@@ -262,3 +263,9 @@ func _update_summary_counts():
 			if main.tracker.has(_track_id(loc.name, loc.items[i], i)):
 				got += 1
 	_set_summary(got, total)
+
+# Extra window height (beyond the 800px design) goes to the list.
+func fit_height(extra: float):
+	card.size.y = 530 + extra
+	tree.size.y = 522 + extra
+	summary.position.y = 766 + extra

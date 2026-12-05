@@ -188,6 +188,8 @@ func _ready():
 	if not _restore_window():
 		_fit_window_to_screen()
 	_build_extra_screens()
+	get_viewport().size_changed.connect(_fit_layout_to_window)
+	_fit_layout_to_window()
 	_build_vanilla_labels()
 	info_label.meta_clicked.connect(_on_meta_clicked)
 	move_detail.meta_clicked.connect(_on_meta_clicked)
@@ -814,6 +816,38 @@ func _update_search_placeholder():
 
 # The layout is drawn at 600x800 and stretched (canvas_items keeps text sharp at any size).
 # On high-DPI or small screens, open at a size that fits instead of a tiny/oversized window.
+# The layout is designed at 600x800 and scales with the window (stretch mode canvas_items). With aspect
+# "expand", a window that's wider or taller than 3:4 gets extra room instead of black bars: keep the
+# layout centered in it and stretch the full-width backgrounds and divider lines to the edges.
+const DESIGN_SIZE = Vector2(600, 800)
+
+var _design_rects = {} # node -> its Rect2 in the 600x800 design, before stretching
+
+func _fit_layout_to_window():
+	var view = get_viewport().get_visible_rect().size
+	var offset = Vector2(floorf(maxf(view.x - DESIGN_SIZE.x, 0) / 2), 0) # Centered side to side, pinned to the top
+	var extra = maxf(view.y - DESIGN_SIZE.y, 0) # Taller than 3:4: the bottom panels get the room
+	position = offset
+	$Background.position = -offset
+	$Background.size = view
+	for bar in [$TopBar, $TopBarDivider, $TabDivider]:
+		bar.position.x = -offset.x
+		bar.size.x = view.x
+	# Panels that reach the bottom grow; the move details under the learnset move down
+	for node in [$PokePreviewScreen/EvolutionCard, $PokePreviewScreen/InfoLabel, $PokePreviewScreen/WildCard,
+			$PokePreviewScreen/WildTree, $LearnsetScreen/LearnsetCard, $LearnsetScreen/LearnsetTree]:
+		node.size.y = _design_rect(node).size.y + extra
+	for node in [$LearnsetScreen/MoveDetailCard, $LearnsetScreen/MoveDetail]:
+		node.position.y = _design_rect(node).position.y + extra
+	for screen in [trainer_screen, route_screen, item_screen]:
+		if screen:
+			screen.fit_height(extra)
+
+func _design_rect(node: Control) -> Rect2:
+	if not _design_rects.has(node):
+		_design_rects[node] = Rect2(node.position, node.size)
+	return _design_rects[node]
+
 func _fit_window_to_screen():
 	DisplayServer.window_set_min_size(Vector2i(300, 400))
 	if OS.has_feature("editor") or DisplayServer.get_name() == "headless":

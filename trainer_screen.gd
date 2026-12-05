@@ -12,6 +12,7 @@ var main: Node # main.gd: data + open_pokemon() + type icons
 var filter_edit: LineEdit
 var bosses_chip: Button
 var tree: Tree
+var card: Panel
 var summary: Label
 
 func setup(main_node: Node):
@@ -35,7 +36,7 @@ func setup(main_node: Node):
 	bosses_chip.toggled.connect(func(_on): refresh())
 	add_child(bosses_chip)
 
-	var card = Panel.new()
+	card = Panel.new()
 	card.position = Vector2(12, 232)
 	card.size = Vector2(576, 530)
 	add_child(card)
@@ -204,3 +205,9 @@ func _on_item_selected():
 			main.open_pokemon(meta.name)
 		elif meta.kind == "trainer":
 			item.collapsed = not item.collapsed
+
+# Extra window height (beyond the 800px design) goes to the list.
+func fit_height(extra: float):
+	card.size.y = 530 + extra
+	tree.size.y = 522 + extra
+	summary.position.y = 766 + extra
