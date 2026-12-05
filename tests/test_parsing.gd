@@ -13,6 +13,7 @@ func _initialize():
 		return
 	for file in logs:
 		_test_log("res://" + file)
+	_test_item_data()
 	print("FAILED (%d checks)" % _failures if _failures > 0 else "ALL PASSED")
 	quit(1 if _failures > 0 else 0)
 
@@ -58,3 +59,22 @@ func _test_log(path: String):
 		parser.randomized_pokedex.size(), parser.move_data.size(), trainers.size(),
 		trainers.filter(func(t): return t.boss).size(), caps.size(), statics.size(), trades.size(),
 		tms.size(), shops.size(), parser.wild_areas.size()])
+
+func _test_item_data():
+	print("platinum_items.json")
+	var data = JSON.parse_string(FileAccess.get_file_as_string("res://platinum_items.json"))
+	_check(data is Dictionary and not data.get("locations", []).is_empty(), "item data loads")
+	if not data is Dictionary:
+		return
+	var balls = 0
+	var hidden = 0
+	for loc in data.locations:
+		for item in loc.items:
+			if item.kind == "ball":
+				balls += 1
+				_check(int(item.slot) < 328, "item ball slot in range (%s)" % loc.name)
+			elif item.kind == "hidden":
+				hidden += 1
+				_check(int(item.slot) < 257, "hidden item slot in range (%s)" % loc.name)
+	_check(balls > 300 and hidden > 200, "field item counts (%d balls, %d hidden)" % [balls, hidden])
+	print("  %d locations, %d item balls, %d hidden items" % [data.locations.size(), balls, hidden])

@@ -167,7 +167,7 @@ color = Color(0.18, 0.204, 0.239, 1)
 [node name="PreviewButton" type="Button" parent="." unique_id=1640620595]
 offset_left = 12.0
 offset_top = 138.0
-offset_right = 152.0
+offset_right = 124.0
 offset_bottom = 176.0
 focus_mode = 0
 theme_type_variation = &"TabButton"
@@ -177,9 +177,9 @@ button_group = SubResource("ButtonGroup_tabs")
 text = "OVERVIEW"
 
 [node name="LearnsetButton" type="Button" parent="." unique_id=977949961]
-offset_left = 156.0
+offset_left = 128.0
 offset_top = 138.0
-offset_right = 296.0
+offset_right = 240.0
 offset_bottom = 176.0
 focus_mode = 0
 theme_type_variation = &"TabButton"
@@ -188,9 +188,9 @@ button_group = SubResource("ButtonGroup_tabs")
 text = "LEARNSET"
 
 [node name="TrainersButton" type="Button" parent="." unique_id=977949971]
-offset_left = 300.0
+offset_left = 244.0
 offset_top = 138.0
-offset_right = 440.0
+offset_right = 356.0
 offset_bottom = 176.0
 focus_mode = 0
 theme_type_variation = &"TabButton"
@@ -199,15 +199,26 @@ button_group = SubResource("ButtonGroup_tabs")
 text = "TRAINERS"
 
 [node name="RoutesButton" type="Button" parent="." unique_id=977949981]
-offset_left = 444.0
+offset_left = 360.0
 offset_top = 138.0
-offset_right = 584.0
+offset_right = 472.0
 offset_bottom = 176.0
 focus_mode = 0
 theme_type_variation = &"TabButton"
 toggle_mode = true
 button_group = SubResource("ButtonGroup_tabs")
 text = "ROUTES"
+
+[node name="ItemsButton" type="Button" parent="." unique_id=977949991]
+offset_left = 476.0
+offset_top = 138.0
+offset_right = 588.0
+offset_bottom = 176.0
+focus_mode = 0
+theme_type_variation = &"TabButton"
+toggle_mode = true
+button_group = SubResource("ButtonGroup_tabs")
+text = "ITEMS"
 
 [node name="PokePreviewScreen" type="Node2D" parent="." unique_id=1803663261]
 
@@ -552,5 +563,6 @@ use_native_dialog = true
 [connection signal="pressed" from="LearnsetButton" to="." method="_on_learnset_button_pressed"]
 [connection signal="pressed" from="TrainersButton" to="." method="_on_trainers_button_pressed"]
 [connection signal="pressed" from="RoutesButton" to="." method="_on_routes_button_pressed"]
+[connection signal="pressed" from="ItemsButton" to="." method="_on_items_button_pressed"]
 [connection signal="pressed" from="PreviewButton" to="." method="_on_preview_button_pressed"]
 [connection signal="file_selected" from="FileDialog" to="." method="_on_FileDialog_file_selected"]

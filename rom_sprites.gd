@@ -15,6 +15,15 @@ var _pokegra: Array = []   # PackedByteArray per file: species*6 + [f.back, m.ba
 var _otherpoke: Array = [] # Gen 4: alternate form images / palettes. Gen 5: Pokemon stats (for form sprite offsets)
 var _cache := {}           # "dex:form:shiny" -> ImageTexture
 
+# Platinum field items as they are in this ROM (randomized or not), in the order UPR uses:
+var field_items: Array = []  # item id per script in scr_seq file 404 (-1 = not an item ball script)
+var hidden_items: Array = [] # item id per entry of the hidden item table in arm9
+
+const PT_ITEM_SCRIPT_FILE = 404
+const SCRIPT_SET_VAR = 0x28
+const SCRIPT_ITEM_VAR = 0x8008
+const SCRIPT_LIST_END = 0xFD13
+
 const GAME_CODES = {
 	"ADA": Game.DP, "APA": Game.DP, "CPU": Game.PT, "IPK": Game.HGSS, "IPG": Game.HGSS,
 	"IRB": Game.BW, "IRA": Game.BW, "IRE": Game.BW2, "IRD": Game.BW2,
@@ -69,10 +78,47 @@ func load_rom(path: String) -> bool:
 		narcs.append(files)
 	_pokegra = narcs[0]
 	_otherpoke = narcs[1]
+	if game == Game.PT:
+		_read_platinum_field_items(f, header, fnt, fat)
 	if _pokegra.size() < (max_dex() + 1) * (20 if is_gen5() else 6):
 		error = "Sprite archive is smaller than expected"
 		return false
 	return true
+
+# Item balls: each script in the item script file starts with "SetVar 0x8008, item".
+# Hidden items: a table of {u16 item, u8 qty, u8 range, u16 pad, u16 flag index} in arm9; found by
+# its first flag indexes (0, 1, 2, 3) so every Platinum region/revision works.
+func _read_platinum_field_items(f: FileAccess, header: PackedByteArray, fnt: PackedByteArray, fat: PackedByteArray):
+	field_items = []
+	hidden_items = []
+	var file_id = _find_file(fnt, "fielddata/script/scr_seq.narc")
+	if file_id >= 0:
+		f.seek(fat.decode_u32(file_id * 8))
+		var scripts = _parse_narc(f.get_buffer(fat.decode_u32(file_id * 8 + 4) - fat.decode_u32(file_id * 8)))
+		var data: PackedByteArray = _get_file(scripts, PT_ITEM_SCRIPT_FILE)
+		var o = 0
+		while o + 4 <= data.size() and data.decode_u16(o) != SCRIPT_LIST_END:
+			var target = o + 4 + data.decode_s32(o)
+			o += 4
+			if target >= 0 and target + 6 <= data.size() and data.decode_u16(target) == SCRIPT_SET_VAR and data.decode_u16(target + 2) == SCRIPT_ITEM_VAR:
+				field_items.append(data.decode_u16(target + 4))
+			else:
+				field_items.append(-1)
+	f.seek(header.decode_u32(0x20))
+	var arm9 = f.get_buffer(header.decode_u32(0x2C))
+	for off in range(0, arm9.size() - 64, 4):
+		if arm9.decode_u16(off + 6) != 0 or arm9.decode_u16(off + 4) != 0 or arm9[off + 2] != 1:
+			continue
+		if arm9.decode_u16(off + 14) == 1 and arm9.decode_u16(off + 22) == 2 and arm9.decode_u16(off + 30) == 3 \
+				and arm9.decode_u16(off + 12) == 0 and arm9.decode_u16(off + 20) == 0:
+			var i = off
+			while i + 8 <= arm9.size() and arm9.decode_u16(i + 4) == 0 and arm9[i + 2] >= 1:
+				hidden_items.append(arm9.decode_u16(i))
+				i += 8
+			break
+
+func has_field_items() -> bool:
+	return not field_items.is_empty()
 
 func is_loaded() -> bool:
 	return not _pokegra.is_empty()

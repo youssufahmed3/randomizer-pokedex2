@@ -124,6 +124,8 @@ var _parser: LogParser # The parse of the loaded log (log_parser.gd)
 
 # Optional ROM: front sprites + (randomized) palettes read from the Gen 4 .nds file itself.
 var rom_sprites := RomSprites.new()
+var version_group := "" # PokeAPI version group id from the log ("9" = Platinum)
+var item_screen: ItemScreen
 var rom_dialog: FileDialog
 var _rom_summary = ""
 
@@ -338,6 +340,7 @@ func read_log_file(path: String):
 		_apply_filters()
 		trainer_screen.refresh()
 		route_screen.refresh()
+		item_screen.refresh()
 		
 		# --- CRITICAL: Call the search update NOW after data is confirmed loaded ---
 		update_search_results("")
@@ -377,7 +380,7 @@ func _input(event):
 	var focus = get_viewport().gui_get_focus_owner()
 	if focus is LineEdit or focus is TextEdit or event.is_command_or_control_pressed() or event.alt_pressed:
 		return
-	var tab = {KEY_1: "overview", KEY_2: "learnset", KEY_3: "trainers", KEY_4: "routes"}.get(event.keycode, "")
+	var tab = {KEY_1: "overview", KEY_2: "learnset", KEY_3: "trainers", KEY_4: "routes", KEY_5: "items"}.get(event.keycode, "")
 	if not tab.is_empty():
 		get_viewport().set_input_as_handled()
 		_show_tab(tab)
@@ -1446,12 +1449,16 @@ func _load_rom(path: String):
 		shiny_button.set_pressed_no_signal(false)
 	_update_status_line()
 	_show_pokemon_sprite()
+	if item_screen:
+		item_screen.refresh() # Field items come from the ROM
 
 func _clear_rom():
 	rom_sprites = RomSprites.new()
 	_rom_summary = ""
 	shiny_button.visible = false
 	shiny_button.set_pressed_no_signal(false)
+	if item_screen:
+		item_screen.refresh()
 
 # --- Run picker ---------------------------------------------------------------
 
@@ -1596,13 +1603,18 @@ func _on_trainers_button_pressed() -> void:
 func _on_routes_button_pressed() -> void:
 	_show_tab("routes")
 
+func _on_items_button_pressed() -> void:
+	_show_tab("items")
+
 func _show_tab(tab: String):
 	current_tab = tab
 	$PokePreviewScreen.visible = tab == "overview"
 	$LearnsetScreen.visible = tab == "learnset"
 	trainer_screen.visible = tab == "trainers"
 	route_screen.visible = tab == "routes"
-	var buttons = {"overview": $PreviewButton, "learnset": $LearnsetButton, "trainers": $TrainersButton, "routes": $RoutesButton}
+	item_screen.visible = tab == "items"
+	var buttons = {"overview": $PreviewButton, "learnset": $LearnsetButton, "trainers": $TrainersButton,
+		"routes": $RoutesButton, "items": $ItemsButton}
 	for key in buttons:
 		buttons[key].set_pressed_no_signal(key == tab) # Keep the tab highlight in sync when called from code
 
@@ -1621,8 +1633,14 @@ func _build_extra_screens():
 	add_child(route_screen)
 	move_child(route_screen, trainer_screen.get_index() + 1)
 	route_screen.setup(self)
+	item_screen = ItemScreen.new()
+	item_screen.visible = false
+	add_child(item_screen)
+	move_child(item_screen, route_screen.get_index() + 1)
+	item_screen.setup(self)
 	trainer_screen.refresh()
 	route_screen.refresh()
+	item_screen.refresh()
 
 func _parse_extra_sections(content: String):
 	trainers = LogParser.parse_trainers(content)
@@ -1632,7 +1650,8 @@ func _parse_extra_sections(content: String):
 	trades = LogParser.parse_trades(content)
 	tm_moves = LogParser.parse_tm_moves(content)
 	shop_items = LogParser.parse_shops(content)
-	generation = TypeChart.generation_from_version_group(LogParser.get_version_group(content))
+	version_group = LogParser.get_version_group(content)
+	generation = TypeChart.generation_from_version_group(version_group)
 	_tm_by_move = {}
 	for tm in tm_moves:
 		_tm_by_move[_normalize_move_name(tm_moves[tm])] = tm
